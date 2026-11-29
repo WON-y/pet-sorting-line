@@ -106,6 +106,7 @@
         <button data-act="baseline" title="병·손이 없는 빈 벨트일 때 누르기">빈 벨트 기준 저장</button>
         <button id="roiBtn">판정 구역 그리기</button>
         <button data-act="roi-clear">판정 구역 초기화</button>
+        <button id="maskBtn" title="판정 구역 안에서 빈 벨트 기준과 달라진 부분(흰색)을 보여 줌. 파란 테두리는 벨트 띠로 보고 뺀 부분">차이 화면(mask) 보기</button>
         <button data-act="capture">지금 촬영</button>
       </div>
       <div class="msg" id="ctlMsg"></div>
@@ -190,6 +191,7 @@ async function refreshLine(){
     if(b.run==="STOP" && b.sim) m+=" · 벨트가 잠겨 있습니다: 모드 1·2에서 '리셋 버튼'을 누르면 출발";
     if(s.error) m+=` · ⚠ ${s.error}`;
     $("visionMsg").textContent=m;
+    $("maskBtn").textContent=vinfo.mask?"차이 화면(mask) 끄기":"차이 화면(mask) 보기";
     showPhone(vinfo.phone);
     const j=s.last;
     if(j){
@@ -241,6 +243,15 @@ document.querySelectorAll("button[data-act]").forEach(btn=>btn.addEventListener(
   }catch(e){$("ctlMsg").textContent="안 됨: "+e.message;}
   refreshLine();
 }));
+
+// ---------- 차이 화면(mask): 감지 디버그용 ----------
+$("maskBtn").addEventListener("click",async()=>{
+  const on=!(vinfo&&vinfo.mask);
+  try{await post("/api/line/mask",{on});
+    $("ctlMsg").textContent=on?"차이 화면: 흰색 = 빈 벨트 기준과 달라진 부분, 파란 테두리 = 벨트 띠로 보고 뺀 부분":"차이 화면을 껐습니다";}
+  catch(e){$("ctlMsg").textContent="안 됨: "+e.message;}
+  refreshLine();
+});
 
 // ---------- 판정 구역 그리기 (실시간 화면 위를 끌기) ----------
 let drawing=false,start=null;

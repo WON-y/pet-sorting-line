@@ -71,10 +71,8 @@ class PhoneVision(CameraVision):
         self.feed = feed
         self.source = "phone"
         self.is_file = False
-        d = vcfg.get("detect", {})
-        self.detector = ArrivalDetector(vcfg.get("roi"), d.get("diff_thresh", 40), d.get("min_area_frac", 0.03),
-                                        d.get("edge_margin", 10), d.get("stable_frames", 5),
-                                        d.get("clear_frames", 10))
+        self.detector = ArrivalDetector.from_config(vcfg.get("roi"), vcfg.get("detect", {}))
+        self.show_mask = False
         w, h = vcfg.get("camera_size", [1280, 720])
         self.frame = np.zeros((int(h), int(w), 3), np.uint8)   # 휴대폰이 붙기 전 빈 화면
         self.has_frame = False

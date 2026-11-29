@@ -55,6 +55,34 @@ def test_box_inside():
     assert not box_inside((20, 20, 75, 50), roi, 10)    # 오른쪽 가장자리에 걸침
 
 
+def test_box_inside_edge_axis():
+    roi = (0, 0, 100, 100)
+    tall = (20, 0, 50, 100)                              # 비스듬한 긴 병: 위아래에 닿음, 좌우는 떨어짐
+    assert box_inside(tall, roi, 10, "x")
+    assert not box_inside(tall, roi, 10, "xy")
+    assert not box_inside(tall, roi, 10, "y")
+    left = (5, 20, 50, 50)                               # 왼쪽에 걸침
+    assert not box_inside(left, roi, 10, "x")
+    assert box_inside(left, roi, 10, "y")
+    with pytest.raises(ValueError):
+        box_inside(left, roi, 10, "z")
+
+
+def test_select_blobs_ignores_belt_band_and_unions_pieces():
+    from vision.bottle.detect import select_blobs
+
+    # 구역 200×100. 벨트 띠(폭 190 = 95%), 병 조각 두 개, 아주 작은 점 하나
+    rects = [(5, 40, 190, 20), (60, 30, 30, 40), (100, 35, 40, 30), (150, 5, 3, 3)]
+    areas = [190 * 20, 30 * 40, 40 * 30, 9]
+    box, band = select_blobs(rects, areas, 200, 100, 0.03, 0.9)
+    assert band == [(5, 40, 190, 20)]
+    assert box == (60, 30, 80, 40)                       # 조각 두 개를 모두 감싼 박스
+    box, band = select_blobs(rects[:1], areas[:1], 200, 100, 0.03, 0.9)
+    assert box is None and band                          # 벨트 띠만 있으면 비어 있음
+    box, _ = select_blobs(rects[:1], areas[:1], 200, 100, 0.03, 1.01)
+    assert box == (5, 40, 190, 20)                       # 1.01이면 띠 무시를 끈 것
+
+
 def test_crop_box_square_with_margin():
     from PIL import Image
 
@@ -85,6 +113,25 @@ def test_arrival_detector_with_opencv():
     edge = empty.copy()
     edge[120:180, 40:120] = 230                          # 구역 왼쪽 가장자리에 걸침
     assert d.update(edge).status == "EDGE"
+    tall = empty.copy()
+    tall[40:260, 150:200] = 230                          # 위아래로 튀어나온 병: 좌우 기준(x)이면 안에 있음
+    assert d.update(tall).status == "INSIDE"
+    band = empty.copy()
+    band[130:170, 50:350] = 230                          # 구역 폭 전체를 덮는 가로 띠 = 벨트로 보고 뺌
+    assert d.update(band).status == "EMPTY"
+    assert d.last_mask is not None and d.last_excluded
+
+
+def test_arrival_detector_from_config():
+    pytest.importorskip("cv2")
+    from vision.bottle.detect import ArrivalDetector
+
+    d = ArrivalDetector.from_config(None, {})
+    assert (d.diff_thresh, d.edge_axis, d.max_blob_width_frac) == (60, "x", 0.9)
+    d = ArrivalDetector.from_config([0, 0, 10, 10], {"edge_axis": "xy", "diff_thresh": 40})
+    assert (d.diff_thresh, d.edge_axis) == (40, "xy")
+    with pytest.raises(ValueError):
+        ArrivalDetector.from_config(None, {"edge_axis": "z"})
 
 
 # ---------- 실행기: 모의 화면으로 병이 들어와 멈추고, 찍고, 기록하고, 다시 출발 ----------

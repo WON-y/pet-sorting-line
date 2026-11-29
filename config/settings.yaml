@@ -17,6 +17,9 @@ mqtt:
 vision:
   camera_index: 1           # USB 웹캠 (0번은 노트북 내장 카메라)
   camera_size: [1920, 1080] # 웹캠 해상도 요청 (지원 안 하면 웹캠이 가능한 값으로)
+  lock_exposure: true       # 웹캠 자동 노출 끄기. 지원 안 하면 경고만 하고 계속
+  exposure: -3              # lock_exposure일 때 노출 값 (작을수록 어두움). USB Camera 실내: -6=57, -4=100, -3=137, 자동≈163 (평균 밝기)
+  lock_wb: true             # 웹캠 자동 화이트밸런스 끄기 (켤 때 값 유지). 지원 안 하면 경고만 하고 계속
   model_mode: split         # split: 색 모델 + 라벨 모델 따로 (기본) / single: 4클래스 모델 하나(weights)
   color_model:              # 투명(clear) / 유색(color)
     weights: training/weights/color_best.pt
@@ -35,9 +38,11 @@ vision:
   crop_margin: 0.20         # box 자르기 여백 (병 크기 대비). 투명 병은 넉넉히
   capture_dir: data/captures   # 판정 사진 저장 폴더 (재학습용, 깃허브에 올리지 않음)
   detect:                   # 웹캠 병 도착 감지 (빈 벨트 기준 사진과 비교, vision/bottle/detect.py)
-    diff_thresh: 40         # 기준 사진과 밝기 차이가 이 값 이상이면 '변한 픽셀'
+    diff_thresh: 60         # 기준 사진과 밝기 차이가 이 값 이상이면 '변한 픽셀' (벨트 표면이 잡히면 올림)
     min_area_frac: 0.03     # 판정 구역 대비 이 비율 이상인 덩어리만 물체로 봄
+    max_blob_width_frac: 0.9   # 구역 폭의 이 비율 이상인 가로로 긴 덩어리는 벨트 띠로 보고 뺌 (끄려면 1.01)
     edge_margin: 10         # 물체가 구역 가장자리에서 이 픽셀 이상 떨어져야 '완전히 들어옴'
+    edge_axis: x            # 가장자리 검사 방향. x: 좌우만 (벨트가 가로로 흐름) / y: 위아래만 / xy: 네 방향 (예전 동작)
     stable_frames: 5        # 완전히 들어온 상태가 연속 몇 프레임이면 벨트를 멈출지
     clear_frames: 10        # 판정 뒤 구역이 이 프레임 동안 비어야 다음 병을 받음
 

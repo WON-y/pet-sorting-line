@@ -97,7 +97,7 @@ CAPTURE ─(app.sorting: false)────────────────�
 RESUME_WAIT ─(app.resume_delay_ms 뒤 GO = 자동 출발)→ LEAVE ─(판정 구역이 비어 있음 clear_frames)→ IDLE
 ```
 
-- 웹캠 감지: 빈 벨트 기준 사진과 비교해 판정 구역 안의 물체가 가장자리에 닿지 않은 상태가 `vision.detect.stable_frames` 이어지면 도착 (`vision/bottle/detect.py`). 벨트가 RUN일 때만 멈춘다.
+- 웹캠 감지: 빈 벨트 기준 사진과 비교해 판정 구역 안의 물체가 가장자리에 닿지 않은 상태가 `vision.detect.stable_frames` 이어지면 도착 (`vision/bottle/detect.py`). 벨트가 RUN일 때만 멈춘다. 가장자리는 `vision.detect.edge_axis` 방향만 본다 (기본 `x` 좌우: 벨트 흐름 방향). 구역 폭 거의 전체를 덮는 가로 띠는 벨트로 보고 뺀다 (`max_blob_width_frac`).
 - `LEAVE`: 판정한 병이 구역을 빠져나갈 때까지 같은 병을 다시 판정하지 않는다.
 - `WAIT_ACK`: 손의 `ACK`를 `app.ack_timeout_ms`(기본 1500) 안에 못 받으면 1번 다시 보내고, 또 실패하면 `HOLD` + 대시보드 오류 기록.
 - `OK`(적합)는 손이 움직이지 않으므로 바로 `RESUME_WAIT`.

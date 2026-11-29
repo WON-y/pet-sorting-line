@@ -101,6 +101,9 @@ def test_line_actions_with_sim_belt(dash, tmp_path):
         assert client.post("/api/line/reset").json()["result"] == "MODE_NOT_1_OR_2"
         assert client.post("/api/line/roi", json={"roi": [10, 10, 300, 300]}).status_code == 200
         assert client.post("/api/line/roi", json={"roi": [1, 2]}).status_code == 400
+        assert client.post("/api/line/mask", json={"on": True}).status_code == 200
+        assert client.get("/api/line").json()["vision"]["mask"] is True
+        assert client.post("/api/line/mask", json={"on": "yes"}).status_code == 400
         assert client.get("/api/line").json()["belt"]["sim"] is True
         r.is_sim = False                                    # 실제 우노라면 재가동·모드는 막힘
         assert client.post("/api/line/reset").status_code == 403

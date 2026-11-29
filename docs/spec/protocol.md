@@ -141,6 +141,7 @@
 | GET | `/api/line/frame.jpg` | 실시간 화면 (판정 구역·박스 표시) |
 | POST | `/api/line/baseline` | 빈 벨트 기준 사진 저장 |
 | POST | `/api/line/roi` | `{"roi": [x1,y1,x2,y2]}` 또는 `{"roi": null}` 판정 구역 (실행 중에만, 계속 쓰려면 settings.yaml) |
+| POST | `/api/line/mask` | `{"on": true}` 또는 `{"on": false}` 실시간 화면의 판정 구역에 차이(mask) 표시 (디버그용, `/api/line`의 `vision.mask`) |
 | POST | `/api/line/capture` | 지금 촬영·판정 |
 | POST | `/api/line/hold` | 우노에 `HOLD` |
 | POST | `/api/line/reset` | **가상 벨트만**: 리셋 버튼 흉내. 실제 우노면 403 |

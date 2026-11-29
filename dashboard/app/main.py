@@ -208,6 +208,11 @@ def line_action(action: str, body: Annotated[dict | None, Body()] = None) -> dic
             if roi is not None and (not isinstance(roi, list) or len(roi) != 4):
                 raise HTTPException(400, "roi는 [x1, y1, x2, y2] 또는 null")
             r.call(lambda: r.vision.set_roi(roi))
+        elif action == "mask":
+            on = body.get("on")
+            if not isinstance(on, bool):
+                raise HTTPException(400, "on은 true 또는 false")
+            r.call(lambda: r.vision.set_mask_view(on))
         elif action == "capture":
             r.call(lambda: r.execute(r.ctl.on_manual(now_ms())))
         elif action == "hold":
