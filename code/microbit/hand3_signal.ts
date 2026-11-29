@@ -25,7 +25,7 @@
 //  카메라는 작업대(화이트보드)를 내려다보게 고정해 몸이 화면에 안 들어오게 한다.
 //
 //  올라가기(→ 자동·저속, 정지에서 출발 또는 저속 → 자동):
-//    ① 같은 수신호를 3초 유지, 그 동안 프레임 80% 이상 → ② 접근 위험이 없을 때만
+//    ① 같은 수신호를 2초 유지, 그 동안 프레임 80% 이상 → ② 접근 위험이 없을 때만
 //    → ③ 재가동 예고 3초 (노랑, LED 3·2·1, 손가락 3→2→1개, 삐) → 모드 변경·전송
 //    ①·③ 중 활짝·A 버튼·사람 접근이면 바로 취소, 주먹은 약 1초 연속이면 취소 (엄지 척 오인식 대비)
 //  내려가기(자동 → 저속), 일시 정지: 약 0.5초 연속이면 즉시. 점검 잠금: 약 1초 연속.
@@ -45,7 +45,7 @@ const NEED = 5               // 같은 번호 연속 n프레임이면 확정 (�
 const LOCK_NEED = 10         // 점검 잠금(4)은 오인식 대비 더 길게 (약 1초)
 const PERIOD = 80            // 읽기 간격 ms (읽기 자체 시간 포함 약 0.1초)
 const EMPTY_ID = 5           // 특징 학습에서 "빈 배경"으로 학습한 ID (6·7도 "없음")
-const HOLD_MS = 3000         // 올라가기 유지 시간
+const HOLD_MS = 2000         // ★ 올라가기 유지 시간 (2026-11-29 3초→2초)
 const HOLD_PCT = 80          // 유지 시간 동안 같은 수신호 프레임 비율(%) 기준
 const COUNT_MS = 3000        // 재가동 예고(카운트다운) 시간
 
@@ -80,7 +80,7 @@ let cand = 0                 // 지금 연속으로 보이는 번호 (0 = 없음
 let candN = 0
 let candStart = 0
 let last = 0                 // 마지막으로 확정한 번호 (계속 보여 줘도 한 번만 반응)
-let hold = 0                 // 3초 유지 확인 중인 목표 모드 (1·2), 0이면 없음
+let hold = 0                 // 2초 유지 확인 중인 목표 모드 (1·2), 0이면 없음
 let holdStart = 0
 let holdHit = 0
 let holdTotal = 0
@@ -162,7 +162,7 @@ function beep(freq: number, ms: number) {
 
 // ---------------- 분석 기록 ----------------
 // ev: boot 시작, f 카메라 읽은 값이 바뀜, mode 모드 바뀜(why = 원인), dng 접근 단계 바뀜,
-//     rej 거절·취소(why = 이유), up 3초 유지 시작, count 예고 시작, help 도움 요청, src 입력 전환
+//     rej 거절·취소(why = 이유), up 2초 유지 시작, count 예고 시작, help 도움 요청, src 입력 전환
 function logRow(ev: string, raw: number, id: number, conf: number, n: number, why: string) {
     if (!logOk) return
     datalogger.logData([
@@ -193,7 +193,7 @@ function broadcast() {
 
 // 모드를 바꾸면 진행 중인 올라가기(유지 확인·예고)는 끝낸다
 // why = 바꾼 원인 (기록용): cam3·cam4 수신호, card3·card4 숫자 카드, down2 자동→저속,
-//       up1·up2 3초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제
+//       up1·up2 2초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제
 function setMode(m: number, why: string) {
     hold = 0
     count = 0
@@ -214,7 +214,7 @@ function setHelp(on: boolean) {
     broadcast()
 }
 
-// why: lock 잠금 중, near 사람 접근, pctNN 3초 유지 비율 부족(NN%), cancel 예고 취소
+// why: lock 잠금 중, near 사람 접근, pctNN 2초 유지 비율 부족(NN%), cancel 예고 취소
 function reject(why: string) {
     logEv("rej", why)
     beep(220, 300)
@@ -223,7 +223,7 @@ function reject(why: string) {
     basic.showNumber(mode)
 }
 
-// 3초 유지·재가동 예고를 그만둠 (모드는 그대로)
+// 2초 유지·재가동 예고를 그만둠 (모드는 그대로)
 function cancelUp() {
     if (hold == 0 && count == 0) return
     hold = 0
@@ -288,7 +288,7 @@ function onCommand(c: number) {
     }
     if (c == mode || c == count || c == hold) return
     if (danger != 0) { reject("near"); return }  // 사람이 가까이 있으면 출발 금지
-    // 올라가기 = 3초 유지 확인 시작. 이미 연속으로 본 NEED 프레임도 셈
+    // 올라가기 = 2초 유지 확인 시작. 이미 연속으로 본 NEED 프레임도 셈
     hold = c; holdStart = candStart; holdHit = NEED; holdTotal = NEED; holdCol = 0
     count = 0
     basic.clearScreen()
@@ -311,7 +311,7 @@ basic.forever(function () {
     if (id == cand) candN++
     else { cand = id; candN = 1; candStart = now }
 
-    // ① 3초 유지 확인 (LED 막대가 0.6초마다 한 칸씩 참)
+    // ① 2초 유지 확인 (LED 막대가 0.4초마다 한 칸씩 참)
     if (hold != 0) {
         holdTotal++
         if (id == hold) holdHit++

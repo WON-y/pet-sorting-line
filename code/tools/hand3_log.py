@@ -20,15 +20,15 @@ from pathlib import Path
 COLS = ["time", "test", "src", "ev", "raw", "id", "conf", "n", "mm", "mode", "dng", "why"]
 
 # 수신호 모드(F)의 WonderCam 특징 학습 ID 이름 (hand3_signal.ts 머리 주석과 같게)
-SIGN = {0: "없음", 1: "OK", 2: "V", 3: "주먹", 4: "손바닥", 5: "빈 배경", 6: "사람만", 7: "사람만"}
+SIGN = {0: "없음", 1: "OK", 2: "엄지 척", 3: "주먹", 4: "손바닥", 5: "빈 배경", 6: "사람만", 7: "사람만"}
 MODE = {1: "자동", 2: "저속", 3: "일시 정지", 4: "점검 잠금"}
 WHY = {
     "sonar": "초음파 정지 거리",
     "btnA": "A 버튼",
     "btnAB": "A+B 잠금 해제",
-    "down2": "V (자동→저속)",
-    "up1": "OK 3초 유지 + 예고",
-    "up2": "V 3초 유지 + 예고",
+    "down2": "엄지 척 (자동→저속)",
+    "up1": "OK 2초 유지 + 예고",
+    "up2": "엄지 척 2초 유지 + 예고",
     "cam3": "카메라가 주먹으로 읽음",
     "cam4": "카메라가 손바닥으로 읽음",
     "card3": "카드 3",
@@ -129,7 +129,7 @@ def report(rows: list[dict]) -> str:
     if rej:
         out.append("\n[3] 거절·취소")
         for k, v in Counter(r["why"] for r in rej).most_common():
-            name = REJ.get(k) or (f"3초 유지 비율 부족 ({k[3:]}%, 80% 필요)" if k.startswith("pct") else k)
+            name = REJ.get(k) or (f"2초 유지 비율 부족 ({k[3:]}%, 80% 필요)" if k.startswith("pct") else k)
             out.append(f"  {name}: {v}")
 
     # 4. 카메라가 읽은 값 분포 (프레임 수 기준)
@@ -168,7 +168,7 @@ def report(rows: list[dict]) -> str:
             "손을 뺄 때·빈 화면이 '손바닥'으로 읽히면 그 장면을 ID 6·7(사람만)로 학습하세요."
         )
     if any(r["why"].startswith("pct") for r in rej):
-        hints.append("3초 유지 중 같은 수신호 비율이 80%에 못 미쳤습니다. [4]에서 다른 값이 얼마나 섞이는지 보세요.")
+        hints.append("2초 유지 중 같은 수신호 비율이 80%에 못 미쳤습니다. [4]에서 다른 값이 얼마나 섞이는지 보세요.")
     out.extend(f"  - {h}" for h in hints or ["특이한 점이 없습니다."])
     return "\n".join(out)
 
