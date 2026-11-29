@@ -57,4 +57,4 @@ python -m app --phone                  # 웹캠 대신 휴대폰 카메라 (대�
 
 - [ ] 날개판 분기: 게이트웨이(`code/microbit/gateway_bridge.ts`)와 판정 메시지 형식 통일 후 `app.sorting: true`
 - [ ] 손짓(gesture) 카메라를 루프에 연결
-- [ ] Supabase 저장 클래스 (`dashboard/app/store.py`와 같은 메서드)
+- [x] Supabase 사본 기록 (`dashboard/app/supabase_mirror.py`, `.env`의 `SUPABASE_URL`·`SUPABASE_SERVICE_KEY`, `docs/spec/data_and_logging.md` 6절)

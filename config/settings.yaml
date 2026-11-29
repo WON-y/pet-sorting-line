@@ -84,3 +84,8 @@ dashboard:
   port: 8000
   db_path: data/logs/pet.db # SQLite 기록 파일 (환경 변수 DB_PATH)
   preview_ms: 200           # 대시보드 실시간 화면 갱신 간격
+
+supabase:                   # (선택) Supabase 사본 기록 (dashboard/app/supabase_mirror.py). 주소·키는 .env
+  bucket: captures          # 판정 사진을 올릴 Storage 버킷 (비공개로 만들기)
+  upload_images: true       # false면 표(events·captures)만 올리고 사진은 노트북에만 둠
+  queue_max: 1000           # 인터넷이 끊겼을 때 쌓아 둘 기록 수 (넘으면 오래된 것부터 버림)

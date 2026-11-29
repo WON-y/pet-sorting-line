@@ -21,6 +21,30 @@ ENV_OVERRIDES = {
 }
 
 
+def load_env_file(path: str | Path | None = None) -> list[str]:
+    """저장소 맨 위 .env(KEY=VALUE 줄)를 환경 변수로 읽는다. 이미 있는 환경 변수는 덮어쓰지 않는다.
+
+    python -m app이 시작할 때만 부른다 (pytest는 각자 컴퓨터의 .env를 읽지 않게).
+    빈 값(KEY=)은 건너뛴다. 읽은 키 이름 목록을 돌려준다 (값은 기록하지 않음: 비밀 키).
+    """
+    f = Path(path) if path else ROOT / ".env"
+    if not f.is_file():
+        return []
+    loaded = []
+    for raw in f.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (s.strip() for s in line.split("=", 1))
+        if key.startswith("export "):
+            key = key[len("export "):].strip()
+        value = value.strip("'\"")
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
+
+
 def load_settings(path: str | Path | None = None) -> dict[str, Any]:
     with open(path or DEFAULT_PATH, encoding="utf-8") as f:
         settings = yaml.safe_load(f) or {}

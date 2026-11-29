@@ -18,7 +18,7 @@ import threading
 
 from app.controller import LineController
 from app.line import LineRunner, LocalRecorder
-from common.config import ROOT, load_settings
+from common.config import ROOT, load_env_file, load_settings
 
 log = logging.getLogger("app")
 MOCK_DIR = "data/mock"          # 모의 실행 기록·사진 (실제 기록과 분리)
@@ -90,8 +90,13 @@ def build(cfg: dict, mock: bool, video: str | None = None, web: bool = True,
         publisher = MqttPublisher(mcfg["host"], int(mcfg["port"]))
     else:
         import dashboard.app.main as dash
+        from dashboard.app.supabase_mirror import from_env
 
-        dash.init(db_path, capture_dir)
+        # Supabase 사본: .env에 SUPABASE_URL·SUPABASE_SERVICE_KEY가 있고 모의 실행이 아닐 때만
+        mirror = None if mock else from_env(dict(os.environ), capture_dir, cfg.get("supabase", {}))
+        if mirror is not None:
+            log.info("Supabase 사본 기록 켜짐: %s", mirror.base)
+        dash.init(db_path, capture_dir, mirror)
         publisher = LocalRecorder(dash.handle_message)
 
     runner = LineRunner(cfg, vision, belt, ctl, publisher, gateway, capture_dir, helpers)
@@ -110,6 +115,9 @@ def start_web(dash, host: str, port: int):
 
 def run(mock: bool, duration_s: float | None = None, video: str | None = None, web: bool = True,
         phone: bool = False) -> None:
+    keys = load_env_file()            # .env (포트, Supabase 주소·키). 이미 있는 환경 변수가 우선
+    if keys:
+        log.info(".env에서 읽음: %s", ", ".join(keys))
     cfg = load_settings()
     runner, dash = build(cfg, mock, video, web, phone)
     server = phone_server = None
@@ -133,6 +141,8 @@ def run(mock: bool, duration_s: float | None = None, video: str | None = None, w
             if srv is not None:
                 srv.should_exit = True
         runner.vision.close()
+        if dash is not None and dash.mirror is not None:
+            dash.mirror.close()          # 남은 Supabase 기록을 잠깐 더 보내 보고 끝냄
 
 
 def cli() -> None:

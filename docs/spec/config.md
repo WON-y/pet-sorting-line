@@ -66,6 +66,9 @@
 | `dashboard.port` | 8000 | app | |
 | `dashboard.db_path` | data/logs/pet.db | app, dashboard | SQLite 파일 (`DB_PATH`) |
 | `dashboard.preview_ms` | 200 | app | 실시간 화면 갱신 간격 |
+| `supabase.bucket` | captures | dashboard | Supabase 사본: 판정 사진 Storage 버킷 (비공개) |
+| `supabase.upload_images` | true | dashboard | false면 표만 올림 |
+| `supabase.queue_max` | 1000 | dashboard | 인터넷이 끊겼을 때 쌓아 둘 기록 수 |
 
 ## 환경 변수 (.env)
 
@@ -77,3 +80,7 @@
 | `MQTT_PORT` | 1883 | |
 | `DB_PATH` | data/logs/pet.db | 대시보드 DB 위치 (도커 안에서는 /data/pet.db) |
 | `RECORD` | local | 기록 방식 (`app.record`) |
+| `SUPABASE_URL` | https://xxxx.supabase.co | Supabase 사본 기록 (둘 다 있을 때만 켜짐, 모의 실행은 안 올림) |
+| `SUPABASE_SERVICE_KEY` | sb_secret_… | Supabase secret(service_role) 키. **비밀**: 브라우저·깃허브에 두지 않음 |
+
+- `python -m app`은 시작할 때 저장소 맨 위 `.env`를 읽는다 (`common/config.load_env_file`, 2026-11-29). 이미 있는 환경 변수가 우선이고 빈 값은 무시한다. pytest는 `.env`를 읽지 않는다.

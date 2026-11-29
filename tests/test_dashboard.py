@@ -64,6 +64,36 @@ def test_captures_label_and_manifest(dash, tmp_path):
     assert client.get("/captures/../t.db").status_code == 404   # 사진 폴더 밖은 못 읽음
 
 
+def test_supabase_mirror_gets_same_records(dash, tmp_path):
+    from fastapi.testclient import TestClient
+
+    class Spy:
+        def __init__(self):
+            self.added, self.labels = [], []
+
+        def add(self, topic, etype, payload):
+            self.added.append((topic, etype))
+
+        def set_label(self, img, label):
+            self.labels.append((img, label))
+
+        def info(self):
+            return {"pending": 0, "sent": len(self.added), "dropped": 0, "error": None}
+
+    spy = Spy()
+    dash.init(str(tmp_path / "m.db"), str(tmp_path / "cap"), spy)
+    dash.handle_message("pet/judgment", {"ts": "2026-11-29T10:00:00+09:00", "id": 1, "cls": "clear_label",
+                                         "code": "NG", "conf": 0.9, "img": "20261129/W_b_crop.jpg"})
+    dash.handle_message("pet/safety", {"ts": "2026-11-29T10:01:00+09:00", "event": "STOP", "cause": "HB"})
+    dash.handle_message("pet/state", {"run": "RUN"})                      # 상태는 올리지 않음
+    assert spy.added == [("pet/judgment", "JUDGMENT"), ("pet/safety", "STOP")]
+    client = TestClient(dash.app)
+    cap_id = client.get("/api/captures").json()[0]["id"]
+    assert client.post(f"/api/captures/{cap_id}/label", json={"label": "clear_label"}).status_code == 200
+    assert spy.labels == [("20261129/W_b_crop.jpg", "clear_label")]      # 로컬 id가 아니라 사진 경로로
+    assert client.get("/api/summary").json()["supabase"]["sent"] == 2
+
+
 def test_labels_match_protocol_classes():
     from common.protocol import CLASS_TO_CODE
     from dashboard.app.store import CLASSES
