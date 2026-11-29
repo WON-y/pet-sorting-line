@@ -27,7 +27,7 @@
 //  올라가기(→ 자동·저속, 정지에서 출발 또는 저속 → 자동):
 //    ① 같은 수신호를 3초 유지, 그 동안 프레임 80% 이상 → ② 접근 위험이 없을 때만
 //    → ③ 재가동 예고 3초 (노랑, LED 3·2·1, 손가락 3→2→1개, 삐) → 모드 변경·전송
-//    ①·③ 중 주먹·활짝·A 버튼·사람 접근이면 바로 취소
+//    ①·③ 중 활짝·A 버튼·사람 접근이면 바로 취소, 주먹은 약 1초 연속이면 취소 (엄지 척 오인식 대비)
 //  내려가기(자동 → 저속), 일시 정지: 약 0.5초 연속이면 즉시. 점검 잠금: 약 1초 연속.
 
 // ---------------- 설정 (★ 표시는 실물에 맞춰 꼭 확인) ----------------
@@ -268,6 +268,11 @@ function onCommand(c: number) {
         return
     }
     if (mode == 4) { reject("lock"); return }  // 점검 잠금 중에는 수신호·카드로 못 바꿈 (A+B로 해제)
+    if (c == 3 && mode == 3) {                 // 이미 일시 정지: 진행 중인 올라가기만 취소 (X 표시·기록)
+        setHelp(false)
+        cancelUp()
+        return
+    }
     if (c == 3 || c == 4) {                    // 일시 정지·점검 잠금: 즉시
         setHelp(false)
         setMode(c, (src == 0 ? "cam" : "card") + c)
@@ -350,7 +355,10 @@ basic.forever(function () {
     }
 
     // 확정: 같은 번호가 NEED(잠금은 LOCK_NEED)프레임 연속
-    let need = cand == 4 ? LOCK_NEED : NEED
+    // 이미 일시 정지(3)인데 올라가기·예고 중이면 주먹도 약 1초 봐야 취소한다.
+    // 엄지 척(2)이 잠깐 주먹으로 읽혀 출발이 계속 취소되던 문제 (2026-11-29). 달리는 중(1·2)의 주먹은 그대로 0.5초
+    let need = NEED
+    if (cand == 4 || (cand == 3 && mode == 3 && (hold != 0 || count != 0))) need = LOCK_NEED
     if (candN == need) {
         if (cand == 0) last = 0                   // 치웠음 → 같은 번호를 다시 보이면 다시 반응
         else if (cand != last) { last = cand; onCommand(cand) }
