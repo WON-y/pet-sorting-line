@@ -8,11 +8,17 @@
 //    이 신호가 끊기면 다른 손과 벨트는 스스로 멈춘다.
 //  필요한 확장: https://github.com/Hiwonder/StartbitV2
 //              https://github.com/Hiwonder/WonderCam
+//              datalogger (확장 목록에서 "datalogger" 검색. 분석 기록용, LOG_ON = false면 안 씀)
+//
+//  분석 기록 (LOG_ON = true): 모드가 왜 바뀌었는지, 카메라가 몇 번으로 읽었는지, 초음파 거리를
+//    micro:bit 안(MY_DATA.HTM)에 남긴다. USB로 꽂고 MICROBIT 드라이브의 MY_DATA.HTM을 브라우저로 열면
+//    표로 보인다. 정리: py code/tools/hand3_log.py E:/MY_DATA.HTM  (code/README.md 6.2절)
+//    서보 쓰는 손은 USB 시리얼을 못 쓰므로(startbit_Init) 기록은 datalogger로만 한다.
 // =====================================================================
 //
 //  WonderCam 특징 학습(본체에서 미리 학습, 카메라 높이·거리를 시연 때와 같게):
 //    ID 1 = OK 사인        → 1 자동
-//    ID 2 = 손가락 2개(V)  → 2 저속
+//    ID 2 = 엄지 척        → 2 저속  (V는 활짝(4)으로 오인식돼 2026-11-29 바꿈)
 //    ID 3 = 주먹           → 3 일시 정지
 //    ID 4 = 손바닥 활짝    → 4 점검 잠금
 //    ID 5 = 빈 배경, ID 6·7 = 사람만 서 있음(선택) → "없음"으로 처리
@@ -42,6 +48,9 @@ const EMPTY_ID = 5           // 특징 학습에서 "빈 배경"으로 학습한
 const HOLD_MS = 3000         // 올라가기 유지 시간
 const HOLD_PCT = 80          // 유지 시간 동안 같은 수신호 프레임 비율(%) 기준
 const COUNT_MS = 3000        // 재가동 예고(카운트다운) 시간
+
+// 분석 기록 (시연 때는 false로 바꿔도 된다)
+const LOG_ON = true
 
 // 손 자세
 const WRIST_CENTER = 90
@@ -79,15 +88,29 @@ let holdCol = 0
 let count = 0                // 재가동 예고 중인 목표 모드 (1·2), 0이면 없음
 let countStart = 0
 let countN = 0               // 예고 남은 초 (3·2·1), 손 동작 루프가 손가락으로 보여 줌
+let lastMm = 0               // 마지막 초음파 거리 (기록용)
+let logOk = LOG_ON           // 기록 공간이 차면 false
+let rawId = 0                // 카메라가 준 원래 ID·신뢰도 (기록용, readOnce가 채움)
+let rawConf = 0
+let prevRaw = -1             // 바로 전 프레임 값 (바뀔 때만 기록)
+let prevId = -1
+let runN = 0                 // 바로 전 값이 몇 프레임 이어졌는지
 
 // ---------------- 시작 (라디오·버튼 처리보다 먼저) ----------------
 StartbitV2.startbit_Init()
 wondercam.wondercam_init(wondercam.DEV_ADDR.x32)   // 카메라가 없으면 "E"를 띄우며 기다림
+if (LOG_ON) {
+    datalogger.mirrorToSerial(false)   // 시리얼은 확장보드로 가 있으므로 켜지 말 것
+    // setColumnTitles·log는 인자를 10개까지만 받는다. 열이 11개라 배열을 받는 setColumns/logData를 쓴다.
+    datalogger.setColumns(["test", "src", "ev", "raw", "id", "conf", "n", "mm", "mode", "dng", "why"])
+    datalogger.onLogFull(function () { logOk = false })
+}
 setSrc(0)
 radio.setGroup(RADIO_GROUP)
 radio.setTransmitPower(7)
 updateLed()
 basic.showNumber(mode)
+logEv("boot", "")
 
 // ---------------- 서보·자세 ----------------
 function servo(index: number, angle: number, ms: number) {
@@ -106,7 +129,7 @@ function fingers(t: boolean, i: boolean, m: boolean, r: boolean, p: boolean, ms:
 // 사람 수신호를 그대로 따라 함 (손 4도 같은 자세)
 function poseForMode(m: number) {
     if (m == 1) fingers(false, false, true, true, true, 400)        // OK 사인 (엄지·검지 접고 3·4·5 폄)
-    else if (m == 2) fingers(false, true, true, false, false, 400)  // 손가락 2개 (V)
+    else if (m == 2) fingers(true, false, false, false, false, 400)  // 엄지 척 (엄지만 폄)
     else if (m == 4) fingers(true, true, true, true, true, 400)     // 손바닥 활짝
     else fingers(false, false, false, false, false, 400)            // 주먹 (3)
     servo(6, m == 4 ? WRIST_LOCK : WRIST_CENTER, 500)                // 4는 손목 돌려 표시
@@ -137,6 +160,30 @@ function beep(freq: number, ms: number) {
     })
 }
 
+// ---------------- 분석 기록 ----------------
+// ev: boot 시작, f 카메라 읽은 값이 바뀜, mode 모드 바뀜(why = 원인), dng 접근 단계 바뀜,
+//     rej 거절·취소(why = 이유), up 3초 유지 시작, count 예고 시작, help 도움 요청, src 입력 전환
+function logRow(ev: string, raw: number, id: number, conf: number, n: number, why: string) {
+    if (!logOk) return
+    datalogger.logData([
+        datalogger.createCV("test", "H3"),
+        datalogger.createCV("src", src == 0 ? "F" : "N"),
+        datalogger.createCV("ev", ev),
+        datalogger.createCV("raw", raw),
+        datalogger.createCV("id", id),
+        datalogger.createCV("conf", Math.round(conf * 100)),
+        datalogger.createCV("n", n),
+        datalogger.createCV("mm", lastMm),
+        datalogger.createCV("mode", mode),
+        datalogger.createCV("dng", danger),
+        datalogger.createCV("why", why)
+    ])
+}
+
+function logEv(ev: string, why: string) {
+    logRow(ev, -1, -1, 0, 0, why)
+}
+
 // ---------------- 모드 바꾸기 + 전송 ----------------
 function broadcast() {
     radio.sendValue("mode", mode)
@@ -145,25 +192,31 @@ function broadcast() {
 }
 
 // 모드를 바꾸면 진행 중인 올라가기(유지 확인·예고)는 끝낸다
-function setMode(m: number) {
+// why = 바꾼 원인 (기록용): cam3·cam4 수신호, card3·card4 숫자 카드, down2 자동→저속,
+//       up1·up2 3초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제
+function setMode(m: number, why: string) {
     hold = 0
     count = 0
     if (m == mode) { updateLed(); basic.showNumber(mode); return }
     mode = m
     updateLed()
+    broadcast()                  // 전송을 먼저 (화면·기록보다)
     basic.showNumber(mode)
-    broadcast()
+    logEv("mode", why)
 }
 
 function setHelp(on: boolean) {
     if (on == help) return
     help = on
+    logEv("help", on ? "on" : "off")
     if (help) basic.showString("H")
     else basic.showNumber(mode)
     broadcast()
 }
 
-function reject() {
+// why: lock 잠금 중, near 사람 접근, pctNN 3초 유지 비율 부족(NN%), cancel 예고 취소
+function reject(why: string) {
+    logEv("rej", why)
     beep(220, 300)
     basic.showIcon(IconNames.No)
     basic.pause(300)
@@ -176,7 +229,7 @@ function cancelUp() {
     hold = 0
     count = 0
     updateLed()
-    reject()
+    reject("cancel")
 }
 
 // ---------------- 입력 바꾸기 (수신호 ↔ 숫자 카드) ----------------
@@ -195,12 +248,15 @@ function readOnce(): number {
     if (src == 0) {
         id = wondercam.FlMaxConfidenceID()
         conf = wondercam.FlMaxConfidence()
+        rawId = id
         if (id == EMPTY_ID || id > 5) id = 0       // 빈 배경·사람만 서 있음·쓰지 않는 ID
     } else {
         id = wondercam.NumberWithMaxConfidence()
         conf = wondercam.MaxConfidenceOfNumber()
+        rawId = id
         if (id < 1 || id > 5) id = 0
     }
+    rawConf = conf
     return conf >= CONF ? id : 0
 }
 
@@ -211,32 +267,42 @@ function onCommand(c: number) {
         beep(988, 150)
         return
     }
-    if (mode == 4) { reject(); return }        // 점검 잠금 중에는 수신호·카드로 못 바꿈 (A+B로 해제)
+    if (mode == 4) { reject("lock"); return }  // 점검 잠금 중에는 수신호·카드로 못 바꿈 (A+B로 해제)
     if (c == 3 || c == 4) {                    // 일시 정지·점검 잠금: 즉시
         setHelp(false)
-        setMode(c)
+        setMode(c, (src == 0 ? "cam" : "card") + c)
         beep(c == 3 ? 523 : 330, 600)
         return
     }
     // c == 1 또는 2
     if (c == 2 && mode == 1) {                 // 내려가기 = 즉시
         setHelp(false)
-        setMode(2)
+        setMode(2, "down2")
         beep(880, 120)
         return
     }
     if (c == mode || c == count || c == hold) return
-    if (danger != 0) { reject(); return }      // 사람이 가까이 있으면 출발 금지
+    if (danger != 0) { reject("near"); return }  // 사람이 가까이 있으면 출발 금지
     // 올라가기 = 3초 유지 확인 시작. 이미 연속으로 본 NEED 프레임도 셈
     hold = c; holdStart = candStart; holdHit = NEED; holdTotal = NEED; holdCol = 0
     count = 0
     basic.clearScreen()
+    logEv("up", "to" + c)
 }
 
 // ---------------- 인식 루프 ----------------
 basic.forever(function () {
     let id = readOnce()
     let now = control.millis()
+    // 기록: 카메라가 읽은 값이 바뀔 때만 (n = 바로 전 값이 이어진 프레임 수)
+    if (rawId != prevRaw || id != prevId) {
+        logRow("f", rawId, id, rawConf, runN, "")
+        prevRaw = rawId
+        prevId = id
+        runN = 1
+    } else {
+        runN++
+    }
     if (id == cand) candN++
     else { cand = id; candN = 1; candStart = now }
 
@@ -258,8 +324,9 @@ basic.forever(function () {
             if (pct >= HOLD_PCT && danger == 0) {
                 count = h; countStart = now; countN = 0     // ③ 재가동 예고 시작
                 updateLed()
+                logEv("count", "pct" + pct)
             } else {
-                reject()                                    // 80% 못 넘음 또는 사람 접근
+                reject(danger != 0 ? "near" : "pct" + pct)  // 80% 못 넘음 또는 사람 접근
                 last = 0; cand = 0; candN = 0               // 계속 보이고 있으면 처음부터 다시 셈
             }
         }
@@ -273,7 +340,7 @@ basic.forever(function () {
         } else if (n <= 0) {
             let m = count
             setHelp(false)
-            setMode(m)
+            setMode(m, "up" + m)
             beep(880, 120)
         } else if (n != countN) {
             countN = n
@@ -294,6 +361,7 @@ basic.forever(function () {
 // ---------------- 접근 감지 루프 ----------------
 basic.forever(function () {
     let d = RGBSonar.GETDISTANCE()      // mm, 0 = 측정 실패(무시)
+    if (d > 0) lastMm = d
     let newDanger = 0
     if (d > 0 && d < STOP_MM) {
         newDanger = 2
@@ -308,13 +376,14 @@ basic.forever(function () {
         hold = 0
         count = 0
         if (mode != 4 && mode != 3) {
-            setMode(3)                  // 정지: 사람이 물러나도 스스로 다시 돌지 않음
+            setMode(3, "sonar")         // 정지: 사람이 물러나도 스스로 다시 돌지 않음
             beep(1200, 600)
         }
     }
     if (newDanger != danger) {
         danger = newDanger
         broadcast()
+        logEv("dng", "mm" + d)
     }
     basic.pause(60)
 })
@@ -364,7 +433,7 @@ basic.forever(function () {
 // A: 즉시 일시 정지 (수신호 없이 급히 멈출 때). 올라가기·예고 중이면 취소
 input.onButtonPressed(Button.A, function () {
     if (mode != 4) {
-        setMode(3)
+        setMode(3, "btnA")
         beep(660, 200)
     }
 })
@@ -375,7 +444,7 @@ input.onButtonPressed(Button.B, function () {
 // A+B: 점검 잠금 해제 → 일시 정지(3). 출발은 다시 수신호 1·2로
 input.onButtonPressed(Button.AB, function () {
     if (mode == 4) {
-        setMode(3)
+        setMode(3, "btnAB")
         beep(523, 150)
         beep(784, 150)
     }
@@ -388,6 +457,7 @@ input.onLogoEvent(TouchButtonEvent.Pressed, function () {
 // 로고 길게 누르기: 입력 바꾸기 (수신호 F ↔ 숫자 카드 N). 바꾸면 진행 중인 올라가기는 취소
 input.onLogoEvent(TouchButtonEvent.LongPressed, function () {
     setSrc(1 - src)
+    logEv("src", src == 0 ? "F" : "N")
     basic.showString(src == 0 ? "F" : "N")
     updateLed()
     basic.showNumber(mode)
