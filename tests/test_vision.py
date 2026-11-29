@@ -106,3 +106,53 @@ def test_runner_records_recheck_when_model_fails(tmp_path, monkeypatch):
     j = [m for t, m in msgs if t == "pet/judgment"][0]
     assert j["code"] == "RE" and "img" in j                    # 사진은 남기고 재검사
     assert "가중치" in r.last_error
+
+
+# ---------- 웹캠 끊김 → 다시 열기 (가짜 웹캠) ----------
+
+
+def test_camera_reconnects_without_crashing(monkeypatch):
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    from vision.bottle import pipeline
+
+    script = {"plan": []}                # True = 읽기 성공, False = 실패. 비면 성공
+    opened = []
+
+    class FakeCap:
+        def __init__(self, source):
+            opened.append(source)
+
+        def isOpened(self):
+            return True
+
+        def set(self, *_):
+            return True
+
+        def get(self, *_):
+            return 0
+
+        def read(self):
+            ok = script["plan"].pop(0) if script["plan"] else True
+            return (ok, np.full((60, 80, 3), 90, np.uint8) if ok else None)
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(cv2, "VideoCapture", FakeCap)
+    v = pipeline.CameraVision({"camera_index": 1, "reconnect_fail_frames": 3, "reconnect_interval_ms": 0,
+                               "camera_size": [80, 60], "model_mode": "single", "weights": "없음.pt"})
+    v.set_baseline()
+    assert v.grab().status == "EMPTY" and not v.lost
+    script["plan"] = [False] * 5
+    for _ in range(2):
+        det = v.grab()
+        assert not det.arrived and not det.cleared and not v.lost   # 몇 번 실패는 아직 끊김 아님
+    v.grab()
+    assert v.lost and v.info()["camera"] == "lost" and len(opened) >= 2   # 끊김 → 다시 엶
+    with pytest.raises(RuntimeError):
+        v.capture()                                                    # 옛 화면으로 판정하지 않음
+    assert v.preview_jpeg("x")                                         # 화면은 계속 나옴
+    for _ in range(3):
+        v.grab()
+    assert not v.lost and v.info()["camera"] == "ok"                  # 다시 읽히면 복구

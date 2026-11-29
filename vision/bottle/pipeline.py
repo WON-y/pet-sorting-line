@@ -24,6 +24,8 @@ PREVIEW_WIDTH = 960      # 대시보드로 보내는 미리보기 폭 (전송량
 
 
 class CameraVision:
+    lost = False         # 웹캠 끊김 (다시 여는 중). PhoneVision은 이 값을 쓰지 않는다
+
     def __init__(self, vcfg: dict, video_file: str | None = None):
         import cv2
 
@@ -31,16 +33,13 @@ class CameraVision:
         self.vcfg = vcfg
         self.source = video_file or vcfg.get("video_file") or int(vcfg.get("camera_index", 0))
         self.is_file = isinstance(self.source, str)
-        # 백엔드는 바꾸지 않는다: 윈도우는 백엔드마다 카메라 번호가 달라서 (MSMF 1번 = DirectShow 0번 등)
-        # CAP_DSHOW로 열면 camera_index가 다른 카메라를 가리킬 수 있다 (2026-11-29 실제로 내장 카메라가 열림).
-        self.cap = cv2.VideoCapture(self.source)
-        if not self.cap.isOpened():
+        # 웹캠이 잠깐 끊겨도(USB 전원·허브 문제) 앱이 꺼지지 않게: 연속 실패하면 끊김으로 보고 주기적으로 다시 연다
+        self.reconnect_fail_frames = int(vcfg.get("reconnect_fail_frames", 10))
+        self.reconnect_interval_s = float(vcfg.get("reconnect_interval_ms", 3000)) / 1000
+        self._fails, self._next_reopen = 0, 0.0
+        self.cap = self._open()
+        if not self.cap.isOpened():          # 시작할 때는 바로 알린다 (번호가 틀렸을 때 등)
             raise RuntimeError(f"영상을 열 수 없습니다: {self.source}")
-        if not self.is_file:
-            w, h = vcfg.get("camera_size", [1920, 1080])
-            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
-            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
-            self._lock_camera(vcfg)
         self.frame_period = 1.0 / (self.cap.get(cv2.CAP_PROP_FPS) or 30) if self.is_file else 0.0
         self._next_frame_at = 0.0
         self.detector = ArrivalDetector.from_config(vcfg.get("roi"), vcfg.get("detect", {}))
@@ -50,6 +49,20 @@ class CameraVision:
         self._clf = None
         self._read()
         log.info("영상 입력: %s, %sx%s", self.source, *self.size())
+
+    def _open(self):
+        """영상을 연다. 웹캠이면 해상도·노출 설정까지 (다시 열 때도 같은 설정)."""
+        cv2 = self.cv2
+        # 백엔드는 바꾸지 않는다: 윈도우는 백엔드마다 카메라 번호가 달라서 (MSMF 1번 = DirectShow 0번 등)
+        # CAP_DSHOW로 열면 camera_index가 다른 카메라를 가리킬 수 있다 (2026-11-29 실제로 내장 카메라가 열림).
+        cap = cv2.VideoCapture(self.source)
+        if cap.isOpened() and not self.is_file:
+            w, h = self.vcfg.get("camera_size", [1920, 1080])
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+            self.cap = cap
+            self._lock_camera(self.vcfg)
+        return cap
 
     def _lock_camera(self, vcfg: dict) -> None:
         """자동 노출·화이트밸런스를 끈다. 웹캠이 지원하지 않으면 경고만 하고 계속 (감지 정확도만 떨어짐).
@@ -83,14 +96,44 @@ class CameraVision:
             raise RuntimeError("영상 프레임을 읽지 못했습니다")
         self.frame = frame
 
+    def _read_live(self) -> bool:
+        """웹캠 한 장. 실패해도 예외 없이 False (마지막 화면 유지).
+
+        reconnect_fail_frames번 연속 실패하면 끊김(lost)으로 보고, reconnect_interval_ms마다 웹캠을 다시 연다.
+        다시 여는 동안(1~2초) 이 루프가 잠깐 멈출 수 있다. 정지 경로가 아니므로 괜찮다 (안전 정지는 우노).
+        """
+        ok, frame = self.cap.read()
+        if ok and frame is not None:
+            if self.lost:
+                log.warning("웹캠 다시 연결됨")
+            self.frame, self.lost, self._fails = frame, False, 0
+            return True
+        self._fails += 1
+        if not self.lost and self._fails >= self.reconnect_fail_frames:
+            self.lost = True
+            log.warning("웹캠 끊김: %s번 연속 못 읽음 → %.0f초마다 다시 엶 (USB 연결 확인)",
+                        self._fails, self.reconnect_interval_s)
+        if self.lost and time.monotonic() >= self._next_reopen:
+            self._next_reopen = time.monotonic() + self.reconnect_interval_s
+            try:
+                self.cap.release()
+            except Exception:  # noqa: BLE001  (이미 망가진 장치)
+                pass
+            self.cap = self._open()
+        return False
+
     def size(self) -> tuple[int, int]:
         h, w = self.frame.shape[:2]
         return w, h
 
     def grab(self, belt_moving: bool = True) -> Detection:
-        """녹화 영상은 벨트가 멈추면 영상도 멈춘다 (실제 벨트처럼 보이게)."""
+        """녹화 영상은 벨트가 멈추면 영상도 멈춘다 (실제 벨트처럼 보이게).
+
+        웹캠을 못 읽은 프레임은 감지하지 않고, 도착·비었음 신호도 내지 않는다 (마지막 상태만 보여 줌).
+        """
         if not self.is_file:
-            self._read()
+            if not self._read_live():
+                return Detection(self.det.status, self.det.box)
         elif belt_moving and time.monotonic() >= self._next_frame_at:
             self._next_frame_at = time.monotonic() + self.frame_period
             self._read()
@@ -121,10 +164,12 @@ class CameraVision:
         return {"source": str(self.source), "mock": False, "width": w, "height": h,
                 "roi": self.detector.roi, "baseline": self.detector.baseline is not None,
                 "detect": self.det.status, "box": self.det.box, "model": model_status(self.vcfg),
-                "mask": self.show_mask}
+                "mask": self.show_mask, "camera": "lost" if self.lost else "ok"}
 
     # ---- 촬영·판정 ----
     def capture(self) -> tuple[Image.Image, Image.Image, tuple | None]:
+        if self.lost:                      # 끊긴 동안의 옛 화면으로 판정하지 않는다 → app이 재검사(RE)로 처리
+            raise RuntimeError("웹캠이 끊겨 촬영할 수 없습니다")
         full = Image.fromarray(self.cv2.cvtColor(self.frame, self.cv2.COLOR_BGR2RGB))
         box = self.det.box
         bottle = bottle_image(full, box, self.detector.roi, self.vcfg.get("crop_mode", "box"),
@@ -138,6 +183,8 @@ class CameraVision:
 
     def preview_jpeg(self, text: str = "") -> bytes:
         cv2 = self.cv2
+        if self.lost:
+            text = "camera: DISCONNECTED (reconnecting, check USB) | " + text
         show = self.frame.copy()
         roi = self.detector.roi
         if self.show_mask:

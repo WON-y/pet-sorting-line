@@ -31,6 +31,8 @@
 | `vision.lock_exposure` | true | vision/bottle | 웹캠 자동 노출 끄기. 지원 안 하면 경고만 |
 | `vision.exposure` | -3 | vision/bottle | `lock_exposure`일 때 노출 값 (작을수록 어두움, 조명에 맞춤) |
 | `vision.lock_wb` | true | vision/bottle | 웹캠 자동 화이트밸런스 끄기. 지원 안 하면 경고만 |
+| `vision.reconnect_fail_frames` | 10 | vision/bottle | 연속으로 못 읽으면 웹캠 끊김 (앱은 계속, 도착 감지 멈춤) |
+| `vision.reconnect_interval_ms` | 3000 | vision/bottle | 끊김일 때 웹캠 다시 여는 간격 |
 | `vision.video_file` | "" | app | 웹캠 대신 녹화 영상 (`--video`와 같음) |
 | `vision.crop_mode` | box | vision/bottle | `box` 병 둘레 / `roi` 판정 구역 전체 |
 | `vision.crop_margin` | 0.20 | vision/bottle | box 자르기 여백 |

@@ -189,6 +189,7 @@ async function refreshLine(){
     if(!vinfo.baseline) m+=" — 병이 없는 빈 벨트에서 '빈 벨트 기준 저장'을 누르세요";
     m+=vinfo.roi?` · 판정 구역 [${vinfo.roi.join(", ")}] (settings.yaml vision.roi에 적어 두면 다음에도 씀)`:" · 판정 구역: 화면 전체";
     if(b.run==="STOP" && b.sim) m+=" · 벨트가 잠겨 있습니다: 모드 1·2에서 '리셋 버튼'을 누르면 출발";
+    if(vinfo.camera==="lost") m+=" · ⚠ 웹캠 끊김: 다시 연결하는 중 (USB를 노트북에 직접 꽂았는지 확인)";
     if(s.error) m+=` · ⚠ ${s.error}`;
     $("visionMsg").textContent=m;
     $("maskBtn").textContent=vinfo.mask?"차이 화면(mask) 끄기":"차이 화면(mask) 보기";

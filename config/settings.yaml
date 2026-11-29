@@ -20,6 +20,8 @@ vision:
   lock_exposure: true       # 웹캠 자동 노출 끄기. 지원 안 하면 경고만 하고 계속
   exposure: -3              # lock_exposure일 때 노출 값 (작을수록 어두움). USB Camera 실내: -6=57, -4=100, -3=137, 자동≈163 (평균 밝기)
   lock_wb: true             # 웹캠 자동 화이트밸런스 끄기 (켤 때 값 유지). 지원 안 하면 경고만 하고 계속
+  reconnect_fail_frames: 10 # 웹캠을 이만큼 연속 못 읽으면 '끊김' (앱은 계속, 도착 감지만 멈춤)
+  reconnect_interval_ms: 3000   # 끊김일 때 웹캠을 다시 여는 간격
   model_mode: split         # split: 색 모델 + 라벨 모델 따로 (기본) / single: 4클래스 모델 하나(weights)
   color_model:              # 투명(clear) / 유색(color)
     weights: training/weights/color_best.pt
