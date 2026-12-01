@@ -39,6 +39,11 @@ const STOP_MM = 200          // ★ 정지: 일시 정지(모드 3)로 전환
 const WARN_CONFIRM = 3       // 주의는 연속 n번 감지해야 인정 (오경보 필터)
                              // 정지는 1번만 감지해도 즉시 멈춤
 
+// ★★ 초음파 접근 감지 켜기/끄기 (2026-11-29 탁상 통신 시험용으로 추가)
+// false면 초음파를 읽지 않아 위험 단계가 늘 0이다 → 사람이 다가와도 멈추지 않는다.
+// 벨트를 돌리는 시험·시연 전에는 반드시 true로 되돌리고 정지 시험(N1~N5)을 다시 한다.
+const SONAR_ON = false
+
 // 인식 (T7 v3 값)
 const CONF = 0.5             // ★ 이 신뢰도 이상만 인정 (T7: 틀릴 때도 0.8~0.9라 이것만으로는 못 거름)
 const NEED = 5               // 같은 번호 연속 n프레임이면 확정 (약 0.5초)
@@ -54,7 +59,6 @@ const LOG_ON = true
 
 // 손 자세
 const WRIST_CENTER = 90
-const WRIST_LOCK = 170       // ★ 점검 잠금 표시용 손목 각도 (손 4와 같게)
 const WAVE = 30              // "멈춰" 손짓 좌우 흔들기 폭
 const OPEN_THUMB = 50
 const CLOSE_THUMB = 130
@@ -132,7 +136,9 @@ function poseForMode(m: number) {
     else if (m == 2) fingers(true, false, false, false, false, 400)  // 엄지 척 (엄지만 폄)
     else if (m == 4) fingers(true, true, true, true, true, 400)     // 손바닥 활짝
     else fingers(false, false, false, false, false, 400)            // 주먹 (3)
-    servo(6, m == 4 ? WRIST_LOCK : WRIST_CENTER, 500)                // 4는 손목 돌려 표시
+    // 손목은 모든 모드에서 가운데. 4(점검 잠금)에서 손목을 돌리면 카메라에 비치는 배경이 바뀌어
+    // 수신호 인식이 흔들렸다 (2026-11-29). 손 4는 그대로 손목을 돌려 표시한다.
+    servo(6, WRIST_CENTER, 500)
 }
 
 // ---------------- LED·소리 ----------------
@@ -368,8 +374,12 @@ basic.forever(function () {
 
 // ---------------- 접근 감지 루프 ----------------
 basic.forever(function () {
+    if (!SONAR_ON) { basic.pause(200); return }   // 탁상 시험: 접근 감지 끔 (danger는 0 그대로)
     let d = RGBSonar.GETDISTANCE()      // mm, 0 = 측정 실패(무시)
-    if (d > 0) lastMm = d
+    // 측정 실패(0)는 "멀어짐"이 아니다. 직전 위험 단계·주의 연속 횟수를 그대로 둔다.
+    // 예전에는 0 한 번에 위험이 0으로 풀렸다 (2026-11-29 분석 기록: 손이 5~10cm일 때 2→0→2 깜빡임)
+    if (d == 0) { basic.pause(60); return }
+    lastMm = d
     let newDanger = 0
     if (d > 0 && d < STOP_MM) {
         newDanger = 2

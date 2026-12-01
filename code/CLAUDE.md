@@ -16,6 +16,7 @@
 | 파일 | 대상 기기 | 한 줄 요약 |
 |---|---|---|
 | `microbit/hand12_sorter.ts` | 손 1, 손 2 (`HAND_ID`로 구분) | 판정에 따라 손목(6번 서보)으로 날개판 각도 변경 |
+| `microbit/hand12_sort_test.ts` | 손 1, 손 2 (시험용) | 손 3 없이 날개판 분류만 시험 (모드·신호 끊김 검사 없음, 실제 라인에서 쓰지 말 것) |
 | `microbit/hand3_signal.ts` | 손 3 (WonderCam + 초음파) | 수신호(또는 숫자 카드) → 모드 결정·전송, 접근 감지, 손가락 복창. **모드의 기준** |
 | `microbit/hand4_display.ts` | 손 4 | 무선으로 받은 모드·위험·도움 요청 표시 |
 | `microbit/gateway_bridge.ts` | 확장보드 없는 micro:bit (노트북 USB) | 노트북 판정 → 무선, 무선 모드 → 아두이노 핀 |
