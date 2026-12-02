@@ -5,7 +5,7 @@
   capture()             (전체 사진, 병 사진, 박스) — PIL 이미지, 레터박스 전
   classify(bottle)      (4클래스, 신뢰도, 세부) — 세부: 색·라벨 모델 각각의 결과
   preview_jpeg(text)    대시보드 실시간 화면용 JPEG (판정 구역·박스 표시)
-  set_baseline() / set_roi(roi) / set_mask_view(on) / info()
+  set_baseline(moving) / set_roi(roi) / set_mask_view(on) / info()   moving=True면 여러 장 기준 (벨트가 돌 때)
 OpenCV·ultralytics는 이 파일을 쓸 때만 필요하다 (requirements-hw.txt).
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ class CameraVision:
             raise RuntimeError(f"영상을 열 수 없습니다: {self.source}")
         self.frame_period = 1.0 / (self.cap.get(cv2.CAP_PROP_FPS) or 30) if self.is_file else 0.0
         self._next_frame_at = 0.0
-        self.detector = ArrivalDetector.from_config(vcfg.get("roi"), vcfg.get("detect", {}))
+        self.detector = ArrivalDetector.from_config(vcfg)
         self.show_mask = False
         self.frame = None
         self.det = Detection("NO_BASELINE")
@@ -141,8 +141,13 @@ class CameraVision:
         return self.det
 
     # ---- 설정 ----
-    def set_baseline(self) -> None:
-        self.detector.set_baseline(self.frame)
+    def set_baseline(self, moving: bool = False) -> None:
+        """빈 벨트 기준. 벨트가 돌면 여러 장(vision.detect.baseline_s 동안), 멈춰 있으면 지금 화면 1장."""
+        if moving:
+            d = self.vcfg.get("detect", {})
+            self.detector.start_learning(d.get("baseline_s", 20), d.get("baseline_frames", 60), d.get("verify_s", 10))
+        else:
+            self.detector.set_baseline(self.frame)
 
     def set_roi(self, roi) -> None:
         if roi:
@@ -163,6 +168,7 @@ class CameraVision:
         w, h = self.size()
         return {"source": str(self.source), "mock": False, "width": w, "height": h,
                 "roi": self.detector.roi, "baseline": self.detector.baseline is not None,
+                "learning": self.detector.learning_info(), "baseline_check": self.detector.check,
                 "detect": self.det.status, "box": self.det.box, "model": model_status(self.vcfg),
                 "mask": self.show_mask, "camera": "lost" if self.lost else "ok"}
 

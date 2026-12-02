@@ -18,6 +18,8 @@ training/raw/
 data/captures/
 data/belt_empty/
 data/mock/
+# 빈 벨트 사진 (감지 기준용, 용량이 커서 팀 공유 드라이브로 나눔)
+data/belt_empty/
 /captures/
 *.mp4
 *.mov

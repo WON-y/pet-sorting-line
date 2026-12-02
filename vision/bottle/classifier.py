@@ -11,7 +11,8 @@
 
 가중치 형식 (파일을 열어 자동으로 구분)
 - Ultralytics YOLO 분류 모델 (.pt): 예전 방식
-- timm 모델 (.pt, 학습 노트북 model_compare_timm.ipynb가 저장한 것): {"timm", "state", "classes", "mean", "std", "imgsz"}
+- timm 모델 (.pt, 학습 노트북 model_compare_timm.ipynb가 저장한 것):
+  {"timm", "state", "classes", "mean", "std", "imgsz"}
   → 노트북과 같은 레터박스 사진을 넣고 저장된 mean/std로 정규화한다.
 
 ultralytics·torch·timm은 모델을 불러올 때만 import 한다 (CI를 가볍게).

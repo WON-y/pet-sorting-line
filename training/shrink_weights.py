@@ -12,6 +12,10 @@ import sys
 import torch
 
 
+def mb(path: str) -> float:
+    return os.path.getsize(path) / 1e6
+
+
 def main(src: str, dst: str) -> None:
     ck = torch.load(src, map_location="cpu", weights_only=False)
     if not (isinstance(ck, dict) and "timm" in ck and "state" in ck):
@@ -19,7 +23,6 @@ def main(src: str, dst: str) -> None:
     ck["state"] = {k: (v.half() if v.is_floating_point() else v) for k, v in ck["state"].items()}
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     torch.save(ck, dst)
-    mb = lambda p: os.path.getsize(p) / 1e6
     print(f"{ck['timm']}  {mb(src):.1f}MB → {mb(dst):.1f}MB  저장: {dst}")
     if mb(dst) > 95:
         print("⚠️ 아직 95MB를 넘어요. GitHub에 올리지 말고 드라이브로 공유하세요.")
