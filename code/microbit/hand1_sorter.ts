@@ -37,6 +37,7 @@ const OPEN_FINGER = 130
 const CLOSE_FINGER = 50
 const FINGER_MS = 400        // 손 모양 바꾸는 시간
 
+const JDG_SHOW_MS = 1500     // 판정 번호를 화면에 보여 주는 시간, 그 뒤 모드 번호
 const LINK_TIMEOUT_MS = 2000 // 신호 손(3) 신호가 이 시간 끊기면 그 자리 멈춤
 
 // ---------------- 약속 (모든 프로그램 공통) ----------------
@@ -52,6 +53,7 @@ let lastLinkMs = 0
 let wristNow = -1
 let pendingTarget = -1       // 멈춤 중에 받은 판정 (재개하면 적용)
 let lastSeq = -1
+let jdgShownMs = -1          // 판정 번호를 띄운 시각 (-1 = 모드 번호 표시 중)
 let blinkOn = false
 
 // ---------------- 시작 (라디오 수신보다 먼저) ----------------
@@ -133,6 +135,8 @@ function onModeChange(m: number) {
     mode = m
     updateLed()
     poseForMode(m)               // 손가락으로 모드 표시 (날개판 동작과 별개)
+    jdgShownMs = -1
+    basic.showNumber(m)          // 화면에도 모드 번호 (손 3과 같게)
     if (m == 3) {
         // 점검 잠금: 날개판을 벨트와 나란히 접고 멈춤, 대기 판정 버림
         pendingTarget = -1
@@ -149,7 +153,8 @@ function onJudgement(cls: number) {
         if (canMove()) moveWrist(target)
         else pendingTarget = target  // 멈춤·신호 끊김 중이면 재개 후 적용
     }
-    basic.showNumber(cls)            // 화면 표시는 날개판을 움직인 뒤에
+    basic.showNumber(cls)            // 화면 표시는 날개판을 움직인 뒤에 (잠시 뒤 모드 번호로 돌아감)
+    jdgShownMs = control.millis()
 }
 
 // ---------------- 라디오 ----------------
@@ -159,7 +164,8 @@ radio.onReceivedValue(function (name: string, value: number) {
         if (!linkOk) {
             linkOk = true
             updateLed()
-            basic.clearScreen()
+            jdgShownMs = -1
+            basic.showNumber(mode)   // 신호 연결 = 현재 모드 번호
         }
         if (value >= 1 && value <= 3 && value != mode) onModeChange(value)
         else applyPending()
@@ -191,6 +197,10 @@ basic.forever(function () {
         linkOk = false               // 신호 끊김 = 그 자리 멈춤 (canMove()가 false가 됨)
         updateLed()
         basic.showString("?")
+    }
+    if (linkOk && jdgShownMs >= 0 && control.millis() - jdgShownMs > JDG_SHOW_MS) {
+        jdgShownMs = -1
+        basic.showNumber(mode)       // 판정 번호를 잠깐 보여 준 뒤 모드 번호로
     }
     if (linkOk && mode == 3) {
         blinkOn = !blinkOn
