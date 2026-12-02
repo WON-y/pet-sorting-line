@@ -18,7 +18,7 @@ const RADIO_GROUP = 73       // ★ 손 4대 + 게이트웨이 모두 같은 값
 // 기본(통과) = 손바닥이 앞을 보는 자세. 분기 = 거기서 손목을 왼쪽으로 튼 자세
 const WRIST_PALM_FRONT = 90  // ★ 손바닥이 앞을 보는 손목 각도 (통과 위치)
 const WRIST_LEFT_TURN = 45   // ★ 분기할 때 왼쪽으로 트는 양 (도)
-const WRIST_LEFT_SIGN = 1    // ★ 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽으로 돌면 -1
+const WRIST_LEFT_SIGN = -1   // ★ (12-02 실물: 1이면 벨트 뒤쪽으로 돌아서 바꿈) 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽으로 돌면 -1
 const WRIST_PARALLEL = WRIST_PALM_FRONT                                   // 통과
 const WRIST_DIVERT = WRIST_PALM_FRONT + WRIST_LEFT_SIGN * WRIST_LEFT_TURN  // 분기 (왼쪽으로 튼)
 const WRIST_MOVE_MS = 400    // 날개판 회전 시간 (천천히 = 안전)

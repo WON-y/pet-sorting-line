@@ -213,7 +213,7 @@ P0 = 모드 비트 0, P1 = 모드 비트 1, P2 = 살아 있음 토글(0.1초마�
 |---|---|---|
 | `WRIST_PALM_FRONT` | 90 | 기본(통과) 자세: 손바닥이 앞을 보는 손목 각도. `WRIST_PARALLEL`이 이 값 |
 | `WRIST_LEFT_TURN` | 45 | 분기할 때 손바닥 앞 자세에서 손목을 왼쪽으로 트는 양 |
-| `WRIST_LEFT_SIGN` | 1 | 서보 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1. `WRIST_DIVERT = WRIST_PALM_FRONT + SIGN × TURN` |
+| `WRIST_LEFT_SIGN` | -1 | 서보 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1. `WRIST_DIVERT = WRIST_PALM_FRONT + SIGN × TURN` |
 | `WRIST_MOVE_MS` | 400 | 날개판 회전 시간 (천천히 = 안전) |
 | `REST_THUMB` / `REST_FINGER` | 50 / 130 | 손가락 쉬는 자세 (편 손). 손목 고정 장치와 부딪히지 않는 각도로 맞춤. 엄지는 다른 손가락과 방향이 반대 |
 
