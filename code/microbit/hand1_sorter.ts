@@ -5,7 +5,8 @@
 //  - 손 1: 유색·불투명 병을 벨트 밖으로 분기
 //  - 손 2: 부적합(내용물 남음·라벨 있음·재검사) 병을 부적합 통으로 분기
 //  - 날개판은 손목 부분에 장치로 고정되어 있다. 손목(6번 서보)을 돌려
-//    날개판 각도를 바꾸고, 손가락은 쉬는 자세로 둔 채 움직이지 않는다.
+//    날개판 각도를 바꾼다. 손가락은 날개판에 쓰지 않고, 모드가 바뀔 때마다
+//    손 3처럼 모드 손 모양을 보여 준다 (1 OK 사인, 2 주먹, 3 활짝).
 //  필요한 확장: https://github.com/Hiwonder/StartbitV2
 //  사용법: MakeCode 새 프로젝트 → 확장 추가 → JavaScript 탭에 전체 붙여넣기
 // =====================================================================
@@ -27,10 +28,14 @@ const WRIST_TURN_DIR = HAND_ID == 2 ? -1 : 1   // 분기 때 트는 방향: 1 �
 const WRIST_DIVERT = WRIST_PARALLEL + WRIST_LEFT_SIGN * WRIST_TURN_DIR * WRIST_LEFT_TURN  // 분기 (손 1 왼쪽, 손 2 오른쪽으로 튼)
 const WRIST_MOVE_MS = 400    // 날개판 회전 시간 (천천히 = 안전)
 
-// 손가락 쉬는 자세 (1번=엄지는 2~5번과 방향이 반대)
-// ★ 손목에 단 고정 장치와 부딪히지 않는 각도로 맞출 것
-const REST_THUMB = 50
-const REST_FINGER = 130
+// 손가락 각도 (손 3과 같은 값. 1번=엄지는 2~5번과 방향이 반대)
+// 모드 손 모양: 1 OK 사인(엄지·검지 접고 3·4·5 폄), 2 주먹, 3 활짝 (12-02, 손 3 복창과 같게)
+// ★ 손목에 단 고정 장치·날개판과 손가락이 부딪히지 않는지 실물에서 확인할 것
+const OPEN_THUMB = 50
+const CLOSE_THUMB = 130
+const OPEN_FINGER = 130
+const CLOSE_FINGER = 50
+const FINGER_MS = 400        // 손 모양 바꾸는 시간
 
 const LINK_TIMEOUT_MS = 2000 // 신호 손(3) 신호가 이 시간 끊기면 그 자리 멈춤
 
@@ -57,7 +62,7 @@ music.setBuiltInSpeakerEnabled(false)
 pins.setAudioPinEnabled(false)
 radio.setGroup(RADIO_GROUP)
 radio.setTransmitPower(7)
-restFingers()
+poseForMode(mode)            // 시작 모드 2 → 주먹
 moveWrist(WRIST_PARALLEL)
 updateLed()
 basic.showNumber(HAND_ID)
@@ -67,9 +72,20 @@ function servo(index: number, angle: number, ms: number) {
     StartbitV2.setPwmServo(StartbitV2.startbit_servorange.range1, index, angle, ms)
 }
 
-function restFingers() {
-    servo(1, REST_THUMB, 600)
-    for (let i = 2; i <= 5; i++) servo(i, REST_FINGER, 600)
+// 엄지, 검지, 중지, 약지, 새끼 순서로 편 상태면 true
+function fingers(t: boolean, i: boolean, m: boolean, r: boolean, p: boolean) {
+    servo(1, t ? OPEN_THUMB : CLOSE_THUMB, FINGER_MS)
+    servo(2, i ? OPEN_FINGER : CLOSE_FINGER, FINGER_MS)
+    servo(3, m ? OPEN_FINGER : CLOSE_FINGER, FINGER_MS)
+    servo(4, r ? OPEN_FINGER : CLOSE_FINGER, FINGER_MS)
+    servo(5, p ? OPEN_FINGER : CLOSE_FINGER, FINGER_MS)
+}
+
+// 모드 손 모양 (손 3·4 복창과 같은 자세). 손목(날개판)은 건드리지 않는다
+function poseForMode(m: number) {
+    if (m == 1) fingers(false, false, true, true, true)        // OK 사인 (1 자동)
+    else if (m == 3) fingers(true, true, true, true, true)     // 손바닥 활짝 (3 점검 잠금)
+    else fingers(false, false, false, false, false)            // 주먹 (2 일시 정지)
 }
 
 function moveWrist(angle: number) {
@@ -116,6 +132,7 @@ function applyPending() {
 function onModeChange(m: number) {
     mode = m
     updateLed()
+    poseForMode(m)               // 손가락으로 모드 표시 (날개판 동작과 별개)
     if (m == 3) {
         // 점검 잠금: 날개판을 벨트와 나란히 접고 멈춤, 대기 판정 버림
         pendingTarget = -1
