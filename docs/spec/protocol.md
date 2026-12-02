@@ -103,7 +103,7 @@
 | --- | --- |
 | `EVT,PAUSE` | `PAUSE`를 받아 검사 멈춤 |
 | `EVT,ARRIVE` | (선택) IR 도착 센서가 병 감지, 스스로 검사 멈춤. 웹캠 감지의 보조 |
-| `EVT,STOP,<cause>` | 정지·잠김. cause: `POWERON`(전원 켬), `HB`(하트비트 끊김), `MODE`(모드 핀 00·11), `ESTOP`(비상정지 감지), `HOLD`(명령), `IR`(IR 커튼, 선택) |
+| `EVT,STOP,<cause>` | 정지·잠김. cause: `POWERON`(전원 켬), `HB`(하트비트 끊김), `MODE`(모드 핀 00·11), `ESTOP`(비상정지 감지), `HOLD`(명령), `IR`(IR 커튼 — 지금은 쓰지 않아 나오지 않음) |
 | `EVT,RUN` | 리셋 버튼으로 재가동 완료 |
 | `STATE,<run>,<speed>` | 주기 상태(1초). run: `RUN`/`STOP`/`PAUSE`, speed: `N`/`S` |
 | `PONG` | |
