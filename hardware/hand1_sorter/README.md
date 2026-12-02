@@ -1,6 +1,6 @@
 # 손 1 — 작업 손 (유색·불투명 분기)
 
-- 프로그램: `code/microbit/hand12_sorter.ts`에서 `HAND_ID = 1`
+- 프로그램: `code/microbit/hand1_sorter.ts` (그대로 붙여넣기). 같은 내용: `code/microbit/hand12_sorter.ts`에서 `HAND_ID = 1`
 - 담당 판정: 판정 번호 4 = `CO` (`docs/spec/protocol.md` 1절)
 
 ## 동작 (`docs/spec/modes_and_states.md` 6절)

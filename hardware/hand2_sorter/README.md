@@ -1,6 +1,6 @@
 # 손 2 — 작업 손 (부적합·재검사 분기)
 
-- 프로그램: `code/microbit/hand12_sorter.ts`에서 `HAND_ID = 2`
+- 프로그램: `code/microbit/hand2_sorter.ts` (그대로 붙여넣기). 같은 내용: `code/microbit/hand12_sorter.ts`에서 `HAND_ID = 2`
 - 담당 판정: 판정 번호 0 = `RE`, 3 = `NG` (2 = 내용물 남음도 분기하지만 지금 모델은 보내지 않음) (`docs/spec/protocol.md` 1절)
 
 ## 동작 (`docs/spec/modes_and_states.md` 6절)

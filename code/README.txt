@@ -71,7 +71,9 @@
  ├─ README.txt                 이 문서
  ├─ CLAUDE.md                  인수인계 문서 (결정 사항, 검증 상태, 수정 규칙)
  ├─ microbit/                  micro:bit 프로그램 (MakeCode JavaScript)
- │   ├─ hand12_sorter.ts       손 1, 손 2 공용 - 날개판 분기
+ │   ├─ hand12_sorter.ts       손 1, 손 2 공용 - 날개판 분기 (원본)
+ │   ├─ hand1_sorter.ts        손 1 전용 (원본을 HAND_ID = 1로 고정한 복사본)
+ │   ├─ hand2_sorter.ts        손 2 전용 (원본을 HAND_ID = 2로 고정한 복사본)
  │   ├─ hand12_sort_test.ts    (시험용) 손 3 없이 날개판 분류만 시험
  │   ├─ hand3_signal.ts        손 3 - 숫자 카드 지시, 접근 감지 (모드의 기준)
  │   ├─ hand4_display.ts       손 4 - 원격 상태 표시
