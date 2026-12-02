@@ -3,7 +3,7 @@
 ## 1. 이벤트 기록 (SQLite, dashboard 컨테이너)
 
 DB 파일: `data/logs/pet.db` (`dashboard.db_path`). 기본은 노트북 `python -m app` 한 프로그램 안에서 대시보드 모듈(`dashboard/app/store.py`)이 저장한다. 도커로 띄울 때만 dashboard가 MQTT를 구독해 저장한다. 모의 실행(`--mock`)은 `data/mock/pet.db`, `data/mock/captures/`에 따로 저장한다.
-나중에 Supabase로 옮길 때는 `Store`와 같은 메서드를 가진 저장 클래스를 추가해 바꿔 끼운다 (테이블은 아래 두 개, 사진은 Storage 버킷).
+Supabase에는 이 기록의 **사본**을 함께 올린다 (6절, 2026-11-29). SQLite가 기본 저장소이고 대시보드 화면·API는 SQLite를 읽는다.
 
 ```sql
 CREATE TABLE events (
@@ -90,3 +90,52 @@ CREATE TABLE captures (
 - 사람 얼굴·손이 나온 사진과 영상 (손짓 데이터 포함)
 - 연락처·주소가 들어간 문서 (재료 신청서 등)
 - `data/logs/`, `runs/`, 학습 이미지, `.env`
+
+## 6. Supabase 사본 기록 (선택)
+
+`dashboard/app/supabase_mirror.py`. SQLite에 기록할 때마다 같은 내용을 큐에 넣고, 백그라운드 스레드가 Supabase REST로 보낸다.
+
+- **바꿔 끼우지 않고 사본으로 둔 이유**: 인터넷이 끊겨도 라인·대시보드가 그대로 돌아야 하고, 판정 루프가 네트워크를 기다리면 안 된다.
+- 켜는 법: `.env`에 `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (config.md). 모의 실행(`--mock`)은 올리지 않는다.
+- 끊기면 기다렸다가 같은 항목을 다시 보낸다 (네트워크 오류·5xx·429). 이미 보낸 단계(이벤트 행, 올린 사진)는 다시 보내지 않는다.
+  요청이 틀린 4xx는 버리고 경고. 큐가 `supabase.queue_max`를 넘으면 오래된 것부터 버린다.
+- 사진은 Storage 버킷(`supabase.bucket`, 비공개)에 로컬과 같은 경로(`YYYYMMDD/W_..._crop.jpg`)로 올린다.
+- 대시보드에서 단 정답(`label`)은 `img` 경로로 같은 사진을 찾아 고친다 (로컬 id와 Supabase id는 다르다).
+- 상태: `/api/summary`의 `supabase` (`pending` 보낼 것, `sent`, `dropped`, `error`).
+- `pet/state`는 SQLite와 같이 올리지 않는다.
+
+Supabase SQL Editor에서 한 번 실행 (열은 1절과 같다. `ts`는 `timestamptz`, `payload`는 `jsonb`):
+
+```sql
+create table events (
+  id       bigint generated always as identity primary key,
+  ts       timestamptz not null,
+  topic    text not null,
+  type     text not null,
+  bottle   integer,
+  payload  jsonb not null
+);
+create index idx_events_ts on events (ts);
+create index idx_events_type on events (type);
+
+create table captures (
+  id       bigint generated always as identity primary key,
+  event_id bigint references events (id),
+  ts       timestamptz not null,
+  bottle   integer,
+  img      text not null unique,      -- 정답 고칠 때 찾는 열쇠
+  "full"   text,                      -- full은 예약어라 따옴표
+  pred_cls text,
+  conf     real,
+  code     text,
+  trigger  text,
+  label    text not null default ''
+);
+create index idx_captures_label on captures (label);
+
+-- 공개 키(anon)로는 읽기·쓰기 못 하게. 노트북은 secret(service_role) 키라 RLS를 거치지 않는다
+alter table events   enable row level security;
+alter table captures enable row level security;
+```
+
+Storage → New bucket → 이름 `captures`, **Public 끔**.

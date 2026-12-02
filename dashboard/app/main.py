@@ -31,14 +31,16 @@ store: Store
 capture_dir: Path
 latest_state: dict = {}
 line = None            # app.line.LineRunner (노트북 하나로 실행할 때만)
+mirror = None          # supabase_mirror.SupabaseMirror (SUPABASE_URL·키가 있을 때만, 사본 기록)
 
 
-def init(db_path: str, captures: str = "data/captures") -> None:
-    """DB 파일과 사진 폴더를 정한다. 폴더가 없으면 만든다."""
-    global store, capture_dir
+def init(db_path: str, captures: str = "data/captures", supabase=None) -> None:
+    """DB 파일과 사진 폴더를 정한다. 폴더가 없으면 만든다. supabase: 사본을 올릴 SupabaseMirror (선택)."""
+    global store, capture_dir, mirror
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     store = Store(db_path)
     capture_dir = Path(captures)
+    mirror = supabase
 
 
 def attach_line(runner) -> None:
@@ -58,6 +60,8 @@ def handle_message(topic: str, payload: dict) -> None:
         return
     etype = str(payload.get("event", "ERROR")) if leaf == "safety" else LEAF_TO_TYPE.get(leaf, "ERROR")
     store.add(topic, etype, payload)
+    if mirror is not None:
+        mirror.add(topic, etype, payload)     # 큐에 넣기만 함 (기다리지 않음)
 
 
 def start_mqtt() -> None:
@@ -103,7 +107,8 @@ def health() -> dict:
 
 @app.get("/api/summary")
 def summary() -> dict:
-    return store.summary() | {"state": latest_state, "line": line is not None}
+    return store.summary() | {"state": latest_state, "line": line is not None,
+                              "supabase": mirror.info() if mirror is not None else None}
 
 
 @app.get("/api/events")
@@ -123,6 +128,10 @@ def set_label(capture_id: int, label: str = Body(..., embed=True)) -> dict:
         raise HTTPException(400, f"정답은 {LABELS} 중 하나")
     if not store.set_label(capture_id, label):
         raise HTTPException(404, "사진이 없습니다")
+    if mirror is not None:
+        img = store.capture_img(capture_id)
+        if img:
+            mirror.set_label(img, label)
     return {"ok": True}
 
 
@@ -210,6 +219,11 @@ def line_action(action: str, body: Annotated[dict | None, Body()] = None) -> dic
             if roi is not None and (not isinstance(roi, list) or len(roi) != 4):
                 raise HTTPException(400, "roi는 [x1, y1, x2, y2] 또는 null")
             r.call(lambda: r.vision.set_roi(roi))
+        elif action == "mask":
+            on = body.get("on")
+            if not isinstance(on, bool):
+                raise HTTPException(400, "on은 true 또는 false")
+            r.call(lambda: r.vision.set_mask_view(on))
         elif action == "capture":
             r.call(lambda: r.execute(r.ctl.on_manual(now_ms())))
         elif action == "hold":

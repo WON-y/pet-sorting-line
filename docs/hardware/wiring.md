@@ -17,7 +17,7 @@
 micro:bit GND ◀──────────────────────────▶ 우노 GND
 리셋 버튼 ───────────────────────────────▶ 우노 D10 ↔ GND
 TB6600 PUL+ D3, DIR+ D4, ENA+ D5 (−는 GND), 전원 릴레이 IN D12
-(선택) IR 도착 센서 OUT D2, IR 커튼 OUT D9, 비상정지 보조 접점 D11
+(선택) IR 도착 센서 OUT D2, 비상정지 보조 접점 D11. D9(IR 커튼)는 쓰지 않으므로 비워 둔다
 ```
 
 전체 핀 표: `safety/README.md`. 우노 → micro:bit 방향 선은 없다 (5V가 micro:bit로 들어가지 않음).

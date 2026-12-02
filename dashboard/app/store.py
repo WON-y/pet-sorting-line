@@ -1,7 +1,7 @@
 """SQLite 저장·집계 (docs/spec/data_and_logging.md 1·2절).
 
-나중에 Supabase로 옮길 때는 같은 메서드(add, events, summary, captures, set_label, manifest_rows)를 가진
-클래스를 하나 더 만들어 바꿔 끼우면 된다. 화면·API 코드는 고치지 않아도 된다.
+이 SQLite가 기본 저장소다. Supabase는 바꿔 끼우지 않고 사본으로 함께 올린다 (supabase_mirror.py, 2026-11-29):
+인터넷이 끊겨도 기록·대시보드가 그대로 동작하고, 판정 루프가 네트워크를 기다리지 않게 하려고.
 """
 from __future__ import annotations
 
@@ -92,6 +92,12 @@ class Store:
         q = "SELECT * FROM captures" + (" WHERE label = ''" if unlabeled else "") + " ORDER BY id DESC LIMIT ?"
         with self.lock:
             return [dict(r) for r in self.conn.execute(q, [limit]).fetchall()]
+
+    def capture_img(self, capture_id: int) -> str | None:
+        """사진 경로 (Supabase 사본에서 같은 사진을 찾는 열쇠)."""
+        with self.lock:
+            row = self.conn.execute("SELECT img FROM captures WHERE id = ?", (capture_id,)).fetchone()
+        return row[0] if row else None
 
     def set_label(self, capture_id: int, label: str) -> bool:
         if label not in LABELS:

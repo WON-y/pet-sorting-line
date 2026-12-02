@@ -34,6 +34,8 @@ class MockVision:
         self.rng = random.Random(seed)
         self.roi = list(DEFAULT_ROI)
         self.edge_margin = d.get("edge_margin", 10)
+        self.edge_axis = d.get("edge_axis", "x")
+        self.show_mask = False         # 모의 화면에는 mask가 없다 (켜도 화면은 그대로)
         self.counter = StreakCounter(d.get("stable_frames", 5), d.get("clear_frames", 10))
         self.baseline = True           # 모의 화면은 처음부터 빈 벨트 기준이 있다고 본다
         self.check: dict | None = None
@@ -81,7 +83,8 @@ class MockVision:
         if not overlaps:
             status = "EMPTY"
         else:
-            status = "INSIDE" if box_inside(self.box(), (rx1, ry1, rx2 - rx1, ry2 - ry1), self.edge_margin) else "EDGE"
+            inside = box_inside(self.box(), (rx1, ry1, rx2 - rx1, ry2 - ry1), self.edge_margin, self.edge_axis)
+            status = "INSIDE" if inside else "EDGE"
         self.det = self.counter.update(status, self.box() if overlaps else None)
         return self.det
 
@@ -96,11 +99,14 @@ class MockVision:
         self.roi = [int(v) for v in roi] if roi else list(DEFAULT_ROI)
         self.counter.reset()
 
+    def set_mask_view(self, on: bool) -> None:
+        self.show_mask = bool(on)
+
     def info(self) -> dict:
         return {"source": "mock", "mock": True, "width": W, "height": H, "roi": self.roi,
                 "baseline": self.baseline, "learning": None, "baseline_check": self.check,
                 "detect": self.det.status, "box": self.det.box,
-                "model": "모의 (색 + 라벨)"}
+                "model": "모의 (색 + 라벨)", "mask": self.show_mask}
 
     # ---- 촬영·판정 ----
     def capture(self):

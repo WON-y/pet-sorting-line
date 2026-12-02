@@ -28,13 +28,20 @@
 | `vision.frames` | 1 | vision/bottle | 판정 프레임 수 (벨트 정지 후 1프레임) |
 | `vision.conf_threshold` | 0.6 | vision/bottle | 재검사 기준 |
 | `vision.camera_size` | [1920, 1080] | vision/bottle | 웹캠 해상도 요청 |
+| `vision.lock_exposure` | true | vision/bottle | 웹캠 자동 노출 끄기. 지원 안 하면 경고만 |
+| `vision.exposure` | -3 | vision/bottle | `lock_exposure`일 때 노출 값 (작을수록 어두움, 조명에 맞춤) |
+| `vision.lock_wb` | true | vision/bottle | 웹캠 자동 화이트밸런스 끄기. 지원 안 하면 경고만 |
+| `vision.reconnect_fail_frames` | 10 | vision/bottle | 연속으로 못 읽으면 웹캠 끊김 (앱은 계속, 도착 감지 멈춤) |
+| `vision.reconnect_interval_ms` | 3000 | vision/bottle | 끊김일 때 웹캠 다시 여는 간격 |
 | `vision.video_file` | "" | app | 웹캠 대신 녹화 영상 (`--video`와 같음) |
 | `vision.crop_mode` | box | vision/bottle | `box` 병 둘레 / `roi` 판정 구역 전체 |
 | `vision.crop_margin` | 0.20 | vision/bottle | box 자르기 여백 |
 | `vision.capture_dir` | data/captures | app | 판정 사진 저장 폴더 (재학습용) |
-| `vision.detect.diff_thresh` | 40 | vision/bottle/detect | 기준 사진과 밝기 차이 기준 |
+| `vision.detect.diff_thresh` | 60 | vision/bottle/detect | 기준 사진과 밝기 차이 기준 (2026-11-29 40 → 60) |
 | `vision.detect.min_area_frac` | 0.03 | vision/bottle/detect | 물체로 볼 최소 크기 (구역 대비) |
+| `vision.detect.max_blob_width_frac` | 0.9 | vision/bottle/detect | 구역 폭의 이 비율 이상인 가로로 긴 덩어리는 벨트 띠로 보고 뺌 |
 | `vision.detect.edge_margin` | 10 | vision/bottle/detect | 가장자리에서 떨어져야 하는 픽셀 |
+| `vision.detect.edge_axis` | x | vision/bottle/detect | 가장자리 검사 방향 `x` 좌우 / `y` 위아래 / `xy` 네 방향 |
 | `vision.detect.stable_frames` | 5 | vision/bottle/detect | 완전히 들어온 상태가 이만큼 이어지면 멈춤 |
 | `vision.detect.clear_frames` | 10 | vision/bottle/detect | 구역이 이만큼 비어야 다음 병 |
 | `vision.detect.baseline_s` | 20 | vision/bottle/detect | 빈 벨트 기준 만들기(벨트가 돌 때): 모으는 시간. 벨트가 한 바퀴 이상 돌 시간 |
@@ -73,6 +80,9 @@
 | `dashboard.port` | 8000 | app | |
 | `dashboard.db_path` | data/logs/pet.db | app, dashboard | SQLite 파일 (`DB_PATH`) |
 | `dashboard.preview_ms` | 200 | app | 실시간 화면 갱신 간격 |
+| `supabase.bucket` | captures | dashboard | Supabase 사본: 판정 사진 Storage 버킷 (비공개) |
+| `supabase.upload_images` | true | dashboard | false면 표만 올림 |
+| `supabase.queue_max` | 1000 | dashboard | 인터넷이 끊겼을 때 쌓아 둘 기록 수 |
 
 ## 환경 변수 (.env)
 
@@ -84,3 +94,7 @@
 | `MQTT_PORT` | 1883 | |
 | `DB_PATH` | data/logs/pet.db | 대시보드 DB 위치 (도커 안에서는 /data/pet.db) |
 | `RECORD` | local | 기록 방식 (`app.record`) |
+| `SUPABASE_URL` | https://xxxx.supabase.co | Supabase 사본 기록 (둘 다 있을 때만 켜짐, 모의 실행은 안 올림) |
+| `SUPABASE_SERVICE_KEY` | sb_secret_… | Supabase secret(service_role) 키. **비밀**: 브라우저·깃허브에 두지 않음 |
+
+- `python -m app`은 시작할 때 저장소 맨 위 `.env`를 읽는다 (`common/config.load_env_file`, 2026-11-29). 이미 있는 환경 변수가 우선이고 빈 값은 무시한다. pytest는 `.env`를 읽지 않는다.
