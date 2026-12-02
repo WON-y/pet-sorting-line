@@ -262,13 +262,11 @@
   LED는 초음파 센서의 RGB LED와 확장보드 RGB LED에 같이 낸다.
 
  [주요 설정값]
-  WRIST_PALM_FRONT 손 1 기본(통과) 자세 = 손바닥이 앞을 보는 손목 각도 (기본 90)
-  WRIST_BACK_FRONT 손 2 기본(통과) 자세 = 손등이 앞을 보는 손목 각도 (기본 180, 12-02)
-  WRIST_LEFT_TURN  분기할 때 손목을 트는 양 (기본 45)
-  WRIST_TURN_DIR   분기 때 트는 방향, 1 왼쪽 / -1 오른쪽 (손 1은 1, 손 2는 -1. HAND_ID로 자동)
-                   손 2는 날개판 때문에 손등이 벨트를 향해 달려 있어 오른쪽으로 튼다
-  WRIST_LEFT_SIGN  각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1 (기본 1)
-                   분기 각도 = 통과 각도(손 1 PALM_FRONT, 손 2 BACK_FRONT) + SIGN x DIR x TURN
+  WRIST_PALM_FRONT 기본(통과) 자세 = 손바닥이 앞을 보는 손목 각도 (기본 90, 손 1·2 같음)
+                   (12-02 손 2 손등 앞 방식은 실물과 안 맞아 되돌림)
+  WRIST_LEFT_TURN  분기할 때 손목을 왼쪽으로 트는 양 (기본 45)
+  WRIST_LEFT_SIGN  각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1 (기본 -1, 12-02 실물)
+                   분기 각도 = PALM_FRONT + SIGN x TURN = 90 - 45 = 45
   WRIST_MOVE_MS   날개판 회전 시간 (기본 400ms, 천천히 = 안전)
   REST_THUMB / REST_FINGER  손가락 쉬는 자세 (기본 50 / 130 = 편 손).
                             손목 고정 장치와 부딪히지 않는 각도로 맞춘다.

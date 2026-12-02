@@ -15,16 +15,13 @@ const HAND_ID: number = 1    // 손 1 전용 (바꾸지 말 것)
 const RADIO_GROUP = 73       // ★ 손 4대 + 게이트웨이 모두 같은 값
 
 // 손목(6번 서보) = 날개판 각도
-// 기본(통과) = 손 1은 손바닥이, 손 2는 손등이 앞을 보는 자세 (12-02). 분기 = 거기서 손목을 튼 자세
-// 트는 방향: 손 1은 왼쪽, 손 2는 오른쪽. 날개판 때문에 손 1은 손바닥이, 손 2는 손등이 벨트를 향하게
-// 달려 있어서, 날개판이 같은 쪽으로 비스듬해지려면 손 2는 반대(오른쪽)로 돌려야 한다 (12-02 실물)
+// 기본(통과) = 손바닥이 앞을 보는 자세. 분기 = 거기서 손목을 왼쪽으로 튼 자세 (손 1·2 같음)
+// (12-02 실물: 손 2 손등 앞(180)·오른쪽 틀기 방식은 실물과 안 맞아 되돌림. 손 2에서 동작 확인한 값)
 const WRIST_PALM_FRONT = 90  // ★ 손바닥이 앞을 보는 손목 각도 (통과 위치)
-const WRIST_BACK_FRONT = 180 // ★ 손등이 앞을 보는 손목 각도 (손바닥 자세에서 반 바퀴. 손 2 통과 위치)
-const WRIST_LEFT_TURN = 45   // ★ 분기할 때 트는 양 (도). 방향은 WRIST_TURN_DIR
-const WRIST_LEFT_SIGN = 1    // ★ (12-02 실물: -1이면 오른쪽으로 돌아서 왼쪽으로 바꿈) 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽으로 돌면 -1
-const WRIST_PARALLEL = HAND_ID == 2 ? WRIST_BACK_FRONT : WRIST_PALM_FRONT  // 통과 (손 1 손바닥 앞, 손 2 손등 앞)
-const WRIST_TURN_DIR = HAND_ID == 2 ? -1 : 1   // 분기 때 트는 방향: 1 왼쪽(손 1), -1 오른쪽(손 2)
-const WRIST_DIVERT = WRIST_PARALLEL + WRIST_LEFT_SIGN * WRIST_TURN_DIR * WRIST_LEFT_TURN  // 분기 (손 1 왼쪽, 손 2 오른쪽으로 튼)
+const WRIST_LEFT_TURN = 45   // ★ 분기할 때 왼쪽으로 트는 양 (도)
+const WRIST_LEFT_SIGN = -1   // ★ (12-02 실물: 1일 때 B→A 회전 방향이 반대라서 -1로 되돌림. 분기 각도 = 90-45 = 45°) 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽으로 돌면 -1
+const WRIST_PARALLEL = WRIST_PALM_FRONT                                   // 통과
+const WRIST_DIVERT = WRIST_PALM_FRONT + WRIST_LEFT_SIGN * WRIST_LEFT_TURN  // 분기 (왼쪽으로 튼)
 const WRIST_MOVE_MS = 400    // 날개판 회전 시간 (천천히 = 안전)
 
 // 손가락 쉬는 자세 (1번=엄지는 2~5번과 방향이 반대)
@@ -50,11 +47,13 @@ let lastSeq = -1
 let blinkOn = false
 
 // ---------------- 시작 (라디오 수신보다 먼저) ----------------
-StartbitV2.startbit_Init()
-// 소리 끄기 (12-02): startbit_Init()이 배터리 6.8V 미만이면 2초마다 경고음을 내서 끔. 손 1·2는 원래 소리를 안 씀
+// 소리 끄기 (12-02): startbit_Init()이 배터리 6.8V 미만이면 2초마다 경고음(988Hz)을 낸다.
+// 확장 코드는 못 고치므로 Init보다 먼저 스피커를 끈다 (실물에서 확인한 순서). 손 1·2는 원래 소리를 안 씀
 // 주의: 저전압 경고도 같이 꺼진다. 날개판이 덜 돌거나 떨리면 배터리부터 충전할 것
+music.setVolume(0)
 music.setBuiltInSpeakerEnabled(false)
 pins.setAudioPinEnabled(false)
+StartbitV2.startbit_Init()
 radio.setGroup(RADIO_GROUP)
 radio.setTransmitPower(7)
 restFingers()
