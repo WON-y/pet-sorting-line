@@ -23,6 +23,8 @@ vision:
   reconnect_fail_frames: 10 # 웹캠을 이만큼 연속 못 읽으면 '끊김' (앱은 계속, 도착 감지만 멈춤)
   reconnect_interval_ms: 3000   # 끊김일 때 웹캠을 다시 여는 간격
   model_mode: split         # split: 색 모델 + 라벨 모델 따로 (기본) / single: 4클래스 모델 하나(weights)
+  # 가중치는 Ultralytics YOLO .pt 또는 timm 체크포인트 .pt (model_compare_timm.ipynb 저장본, 자동 구분)
+  #   timm 가중치가 크면 training/shrink_weights.py로 fp16으로 줄이기
   color_model:              # 투명(clear) / 유색(color)
     weights: training/weights/color_best.pt
     names: {}               # 모델 클래스 이름이 clear·color가 아니면 {모델이름: clear 또는 color}

@@ -6,3 +6,4 @@ mediapipe>=0.10
 # 휴대폰 카메라 (python -m app --phone, vision.webtest --https): https 인증서, 대시보드 QR
 cryptography>=42
 qrcode>=7.4
+timm>=1.0          # ConvNeXtV2 등 timm 분류 모델 (vision/bottle/classifier.py)

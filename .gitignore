@@ -16,6 +16,7 @@ training/dataset/
 training/raw/
 # 벨트 촬영 사진 (재학습용, 손이 찍힐 수 있음)
 data/captures/
+data/belt_empty/
 data/mock/
 /captures/
 *.mp4

@@ -9,7 +9,12 @@
 - 신뢰도: 유색이면 색 모델 신뢰도만 본다 (유색은 라벨과 상관없이 CO). 투명이면 두 모델 중 낮은 값.
   → 투명 병은 라벨 모델이 확신하지 못해도 재검사(RE)가 된다.
 
-ultralytics는 모델을 불러올 때만 import 한다 (CI를 가볍게).
+가중치 형식 (파일을 열어 자동으로 구분)
+- Ultralytics YOLO 분류 모델 (.pt): 예전 방식
+- timm 모델 (.pt, 학습 노트북 model_compare_timm.ipynb가 저장한 것): {"timm", "state", "classes", "mean", "std", "imgsz"}
+  → 노트북과 같은 레터박스 사진을 넣고 저장된 mean/std로 정규화한다.
+
+ultralytics·torch·timm은 모델을 불러올 때만 import 한다 (CI를 가볍게).
 """
 from __future__ import annotations
 
@@ -61,9 +66,64 @@ class _YoloModel:
         self.model = YOLO(str(path))
         self.imgsz = imgsz
 
+    @property
+    def names(self):
+        return self.model.names
+
     def top1(self, img: Image.Image) -> tuple[int, float]:
         r = self.model.predict(img, imgsz=self.imgsz, verbose=False)[0]
         return int(r.probs.top1), float(r.probs.top1conf)
+
+
+class _TimmModel:
+    """timm 분류 모델 (model_compare_timm.ipynb가 저장한 체크포인트). 입력은 이미 레터박스한 사진."""
+
+    def __init__(self, ckpt: dict, imgsz: int):
+        import timm
+        import torch
+
+        kw = {"img_size": ckpt.get("imgsz", imgsz)} if "vit" in ckpt["timm"] else {}
+        self.model = timm.create_model(ckpt["timm"], pretrained=False, num_classes=len(ckpt["classes"]), **kw)
+        self.model.load_state_dict({k: v.float() for k, v in ckpt["state"].items()})
+        self.model.eval()
+        self.classes = list(ckpt["classes"])
+        self.mean = torch.tensor(ckpt["mean"]).view(3, 1, 1)
+        self.std = torch.tensor(ckpt["std"]).view(3, 1, 1)
+        self.imgsz = ckpt.get("imgsz", imgsz)
+        self._torch = torch
+
+    @property
+    def names(self):
+        return dict(enumerate(self.classes))
+
+    def top1(self, img: Image.Image) -> tuple[int, float]:
+        import numpy as np
+
+        torch = self._torch
+        if img.size != (self.imgsz, self.imgsz):
+            img = letterbox(img, self.imgsz)
+        x = torch.from_numpy(np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0).permute(2, 0, 1)
+        x = ((x - self.mean) / self.std).unsqueeze(0)
+        with torch.no_grad():
+            p = torch.softmax(self.model(x).float(), dim=1)[0]
+        conf, i = p.max(0)
+        return int(i), float(conf)
+
+
+def _load_model(weights: str, imgsz: int, what: str):
+    """가중치 파일을 열어 timm 체크포인트면 _TimmModel, 아니면 Ultralytics YOLO."""
+    path = _weights_path(weights)
+    if not path.is_file():
+        raise FileNotFoundError(f"{what} 가중치가 없습니다: {weights}")
+    try:
+        import torch
+
+        ckpt = torch.load(str(path), map_location="cpu", weights_only=False)
+    except Exception:
+        ckpt = None
+    if isinstance(ckpt, dict) and "timm" in ckpt and "state" in ckpt:
+        return _TimmModel(ckpt, imgsz)
+    return _YoloModel(weights, imgsz, what)
 
 
 class SplitClassifier:
@@ -71,10 +131,10 @@ class SplitClassifier:
 
     def __init__(self, color_cfg: dict, label_cfg: dict, imgsz: int = 224, letterbox_color=(114, 114, 114)):
         self.imgsz, self.color_lb = imgsz, tuple(letterbox_color)
-        self.color = _YoloModel(color_cfg["weights"], imgsz, "색 모델")
-        self.label = _YoloModel(label_cfg["weights"], imgsz, "라벨 모델")
-        self.color_names = map_names(self.color.model.names, color_cfg.get("names"), COLOR_VALUES)
-        self.label_names = map_names(self.label.model.names, label_cfg.get("names"), LABEL_VALUES)
+        self.color = _load_model(color_cfg["weights"], imgsz, "색 모델")
+        self.label = _load_model(label_cfg["weights"], imgsz, "라벨 모델")
+        self.color_names = map_names(self.color.names, color_cfg.get("names"), COLOR_VALUES)
+        self.label_names = map_names(self.label.names, label_cfg.get("names"), LABEL_VALUES)
 
     def predict_image(self, bottle: Image.Image) -> tuple[str, float, dict]:
         img = letterbox(bottle, self.imgsz, self.color_lb)
