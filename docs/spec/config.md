@@ -12,7 +12,7 @@
 | 키 | 기본값 | 쓰는 곳 | 설명 |
 | --- | --- | --- | --- |
 | `radio.group` | 73 | 모든 micro:bit | 라디오 그룹. micro:bit 코드의 `RADIO_GROUP`과 같게 |
-| `serial.gateway_port` | "" | app | 게이트웨이 시리얼 포트 (`GATEWAY_PORT`) |
+| `serial.gateway_port` | "" | app | 게이트웨이 시리얼 포트 (`GATEWAY_PORT`). 둘 다 비면 USB에 꽂힌 micro:bit가 하나일 때 그 포트 |
 | `serial.arduino_port` | "" | app | 우노 시리얼 포트 (`ARDUINO_PORT`) |
 | `serial.baud` | 115200 | app, 펌웨어 | |
 | `mqtt.host` / `mqtt.port` | localhost / 1883 | app | 도커 안에서는 `MQTT_HOST=mqtt` |
@@ -64,7 +64,7 @@
 | `safety.heartbeat_period_ms` | 200 | 손 3 | |
 | `safety.heartbeat_timeout_ms` | 600 | 우노 | 게이트웨이가 0.1초마다 토글 |
 | `app.record` | local | app | `local` SQLite 바로 기록 / `mqtt` 도커 대시보드로 발행 (`RECORD`) |
-| `app.sorting` | false | app | 판정을 손 1·2에 보내 분기할지 |
+| `app.sorting` | true | app | 판정을 손 1·2에 보내 분기할지 |
 | `app.stop_to_judge` | false | app | false: 벨트를 멈추지 않고 판정 / true: 예전처럼 멈추고 판정 |
 | `app.settle_ms` | 400 | app | (`stop_to_judge: true`) 벨트 멈춘 뒤 촬영까지 대기 |
 | `app.resume_delay_ms` | 2000 | app | (`stop_to_judge: true`) 판정 뒤 자동 출발까지 대기 |
