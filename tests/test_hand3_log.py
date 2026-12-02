@@ -18,11 +18,11 @@ SAMPLE = (
     b"10.1,H3,F,up,-1,-1,0,0,600,2,0,to1\n"
     b"13.1,H3,F,count,-1,-1,0,0,600,2,0,pct92\n"
     b"16.1,H3,F,mode,-1,-1,0,0,600,1,0,up1\n"
-    b"20.0,H3,F,f,3,2,81,98,600,1,0,\n"
+    b"20.0,H3,F,f,2,2,81,98,600,1,0,\n"
     b"20.5,H3,F,mode,-1,-1,0,0,600,2,0,cam2\n"
-    b"21.0,H3,F,f,4,3,77,6,600,2,0,\n"
+    b"21.0,H3,F,f,3,3,77,6,600,2,0,\n"
     b"22.0,H3,F,mode,-1,-1,0,0,600,3,0,cam3\n"
-    b"23.0,H3,F,f,5,0,90,10,600,3,0,\n"
+    b"23.0,H3,F,f,4,0,90,10,600,3,0,\n"
     b"30.0,H3,F,dng,-1,-1,0,0,150,3,2,mm150\n"
     b"\xff\xff\xff"
 )
@@ -37,7 +37,7 @@ def test_parse_keeps_only_h3_rows():
 
 def test_frame_runs_take_length_from_next_row():
     runs = hand3_log.frame_runs(hand3_log.parse(SAMPLE))
-    assert [(r["raw"], r["len"]) for r in runs] == [(1, 98), (3, 6), (4, 10), (5, None)]
+    assert [(r["raw"], r["len"]) for r in runs] == [(1, 98), (2, 6), (3, 10), (4, None)]
 
 
 def test_report_names_causes_and_hints():
@@ -46,7 +46,7 @@ def test_report_names_causes_and_hints():
     assert "카메라가 손바닥으로 읽음" in text
     assert "주먹 81%×6" in text  # 주먹으로 바뀌기 직전 카메라 읽기
     assert "150mm" in text
-    assert "ID 6·7" in text
+    assert "ID 4(빈 배경)" in text
 
 
 def test_sessions_split_on_boot():
