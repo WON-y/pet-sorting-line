@@ -13,17 +13,17 @@ _spec.loader.exec_module(hand3_log)
 SAMPLE = (
     b"<html>Time (seconds),test,src,ev,raw,id,conf,n,mm,mode,dng,why\n"
     b"1.0,T7,F,1,1,1,83,frame,3,12\n"
-    b"0.5,H3,F,boot,-1,-1,0,0,0,3,0,\n"
-    b"10.0,H3,F,f,1,1,85,0,600,3,0,\n"
-    b"10.1,H3,F,up,-1,-1,0,0,600,3,0,to1\n"
-    b"13.1,H3,F,count,-1,-1,0,0,600,3,0,pct92\n"
+    b"0.5,H3,F,boot,-1,-1,0,0,0,2,0,\n"
+    b"10.0,H3,F,f,1,1,85,0,600,2,0,\n"
+    b"10.1,H3,F,up,-1,-1,0,0,600,2,0,to1\n"
+    b"13.1,H3,F,count,-1,-1,0,0,600,2,0,pct92\n"
     b"16.1,H3,F,mode,-1,-1,0,0,600,1,0,up1\n"
-    b"20.0,H3,F,f,3,3,81,98,600,1,0,\n"
-    b"20.5,H3,F,mode,-1,-1,0,0,600,3,0,cam3\n"
-    b"21.0,H3,F,f,4,4,77,6,600,3,0,\n"
-    b"22.0,H3,F,mode,-1,-1,0,0,600,4,0,cam4\n"
-    b"23.0,H3,F,f,5,0,90,10,600,4,0,\n"
-    b"30.0,H3,F,dng,-1,-1,0,0,150,4,2,mm150\n"
+    b"20.0,H3,F,f,3,2,81,98,600,1,0,\n"
+    b"20.5,H3,F,mode,-1,-1,0,0,600,2,0,cam2\n"
+    b"21.0,H3,F,f,4,3,77,6,600,2,0,\n"
+    b"22.0,H3,F,mode,-1,-1,0,0,600,3,0,cam3\n"
+    b"23.0,H3,F,f,5,0,90,10,600,3,0,\n"
+    b"30.0,H3,F,dng,-1,-1,0,0,150,3,2,mm150\n"
     b"\xff\xff\xff"
 )
 
@@ -32,7 +32,7 @@ def test_parse_keeps_only_h3_rows():
     rows = hand3_log.parse(SAMPLE)
     assert rows and all(r["test"] == "H3" for r in rows)
     assert rows[0]["ev"] == "boot" and rows[0]["session"] == 1
-    assert [r["why"] for r in rows if r["ev"] == "mode"] == ["up1", "cam3", "cam4"]
+    assert [r["why"] for r in rows if r["ev"] == "mode"] == ["up1", "cam2", "cam3"]
 
 
 def test_frame_runs_take_length_from_next_row():
@@ -50,7 +50,7 @@ def test_report_names_causes_and_hints():
 
 
 def test_sessions_split_on_boot():
-    two = SAMPLE + b"\n0.4,H3,F,boot,-1,-1,0,0,0,3,0,\n5.0,H3,F,mode,-1,-1,0,0,90,3,2,sonar\n"
+    two = SAMPLE + b"\n0.4,H3,F,boot,-1,-1,0,0,0,2,0,\n5.0,H3,F,mode,-1,-1,0,0,90,2,2,sonar\n"
     rows = hand3_log.parse(two)
     assert rows[-1]["session"] == 2
     assert "초음파 정지 거리" in hand3_log.report(rows)

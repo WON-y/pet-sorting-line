@@ -41,9 +41,9 @@ def test_decide_multi_frame_still_supported():
 
 def test_gesture_needs_consecutive_frames():
     g = GestureConfirmer(confirm_frames=3)
-    assert [g.update(2) for _ in range(3)] == [None, None, 2]
-    assert g.update(2) is None            # 같은 손짓은 한 번만 확정
-    assert [g.update(3) for _ in range(3)] == [None, None, None]   # 3개는 규칙에 없음
+    assert [g.update(3) for _ in range(3)] == [None, None, 3]
+    assert g.update(3) is None            # 같은 손짓은 한 번만 확정
+    assert [g.update(2) for _ in range(3)] == [None, None, None]   # 2개(예전 저속)는 규칙에 없음
 
 
 # ---------- 색 모델 + 라벨 모델 (vision.model_mode: split) ----------

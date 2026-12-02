@@ -10,7 +10,7 @@
 //    micro:bit P1  → 아두이노 D7  (모드 비트 1)
 //    micro:bit P2  → 아두이노 D8  (살아 있음 신호, 0.1초마다 토글)
 //    micro:bit GND → 아두이노 GND (반드시 연결)
-//  모드 → (P1,P0): 자동 01, 저속 10, 일시 정지 00, 점검 잠금 11
+//  모드 → (P1,P0): 1 자동 01, 2 일시 정지 00, 3 점검 잠금 11 (10은 안 씀. 2026-12-02 저속 없앰)
 //
 //  노트북 → 게이트웨이 (115200bps, 한 줄씩):  J0 ~ J4
 //    J0 재검사, J1 투명 적합, J2 내용물 남음, J3 라벨 있음, J4 유색·불투명
@@ -20,7 +20,7 @@
 const RADIO_GROUP = 73       // ★ 손 4대와 같은 값
 const LINK_TIMEOUT_MS = 1500 // 신호 손(3) 모드가 이 시간 안 오면 벨트 정지
 
-let mode = 3
+let mode = 2
 let help = 0
 let danger = 0
 let linkOk = false
@@ -33,7 +33,7 @@ serial.redirectToUSB()
 serial.setBaudRate(BaudRate.BaudRate115200)
 radio.setGroup(RADIO_GROUP)
 radio.setTransmitPower(7)
-writeModePins(3)
+writeModePins(2)
 basic.showString("?")
 
 // ---------------- 아두이노로 모드 출력 ----------------
@@ -41,9 +41,8 @@ function writeModePins(m: number) {
     let b0 = 0
     let b1 = 0
     if (m == 1) { b0 = 1; b1 = 0 }        // 자동
-    else if (m == 2) { b0 = 0; b1 = 1 }   // 저속
-    else if (m == 4) { b0 = 1; b1 = 1 }   // 점검 잠금
-    // 3 또는 그 밖: 00 = 정지
+    else if (m == 3) { b0 = 1; b1 = 1 }   // 점검 잠금
+    // 2 또는 그 밖: 00 = 정지
     pins.digitalWritePin(DigitalPin.P0, b0)
     pins.digitalWritePin(DigitalPin.P1, b1)
 }
@@ -52,7 +51,7 @@ function writeModePins(m: number) {
 basic.forever(function () {
     if (linkOk && control.millis() - lastLinkMs > LINK_TIMEOUT_MS) {
         linkOk = false
-        writeModePins(3)
+        writeModePins(2)
         serial.writeLine("LINK,LOST")
         basic.showString("?")
     }
@@ -72,7 +71,7 @@ radio.onReceivedValue(function (name: string, value: number) {
             serial.writeLine("LINK,OK")
             mode = -1                       // 아래에서 핀·화면 갱신
         }
-        if (value >= 1 && value <= 4 && value != mode) {
+        if (value >= 1 && value <= 3 && value != mode) {
             mode = value
             writeModePins(mode)
             serial.writeLine("MODE," + mode)

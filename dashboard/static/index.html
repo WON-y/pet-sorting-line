@@ -95,11 +95,10 @@
       <div>벨트 <span class="pill" id="beltPill">-</span> <span class="l" id="beltInfo"></span>
         · 진행 <span class="pill" id="linePill">-</span></div>
       <div class="btns" id="simBtns">
-        <button class="primary" data-act="reset" title="가상 벨트의 리셋 버튼 (모드 1·2일 때만 출발)">리셋 버튼 (출발)</button>
+        <button class="primary" data-act="reset" title="가상 벨트의 리셋 버튼 (모드 1일 때만 출발)">리셋 버튼 (출발)</button>
         <button data-act="mode" data-mode="1">모드 1 자동</button>
-        <button data-act="mode" data-mode="2">모드 2 저속</button>
-        <button data-act="mode" data-mode="3">모드 3 정지</button>
-        <button data-act="mode" data-mode="4">모드 4 점검 잠금</button>
+        <button data-act="mode" data-mode="2">모드 2 일시 정지</button>
+        <button data-act="mode" data-mode="3">모드 3 점검 잠금</button>
       </div>
       <div class="btns">
         <button class="danger" data-act="hold">정지 (HOLD)</button>
@@ -137,8 +136,8 @@
   <table><thead><tr><th>시각</th><th>종류</th><th>병</th><th>내용</th></tr></thead><tbody id="events"></tbody></table>
 </main>
 <script>
-const COLORS={AUTO:"#2e7d5a",SLOW:"#d4a017",WARN:"#d4a017",PAUSE:"#b42318",LOCKOUT:"#b42318",STOP:"#b42318"};
-const NAMES={AUTO:"자동 운전",SLOW:"저속",WARN:"접근 경고",PAUSE:"일시 정지",LOCKOUT:"점검 잠금",STOP:"위험 정지"};
+const COLORS={AUTO:"#2e7d5a",WARN:"#d4a017",PAUSE:"#b42318",LOCKOUT:"#b42318",STOP:"#b42318"};
+const NAMES={AUTO:"자동 운전",WARN:"접근 경고",PAUSE:"일시 정지",LOCKOUT:"점검 잠금",STOP:"위험 정지"};
 const LINE_NAMES={IDLE:"병 기다림",SETTLE:"멈추는 중",CAPTURE:"촬영·판정",WAIT_ACK:"게이트웨이 응답 대기",
   RESUME_WAIT:"곧 출발",LEAVE:"병이 빠지길 기다림"};
 const DETECT_NAMES={NO_BASELINE:"빈 벨트 기준 없음",LEARNING:"빈 벨트 기준 만드는 중",EMPTY:"비어 있음",EDGE:"가장자리에 걸침",INSIDE:"완전히 들어옴"};
@@ -181,7 +180,7 @@ async function refreshLine(){
     vinfo=s.vision;
     const b=s.belt;
     $("beltPill").textContent=b.run;$("beltPill").className="pill "+b.run;
-    $("beltInfo").textContent=(b.sim?"가상 벨트":"실제 우노")+(b.mode?` · 모드 ${b.mode}`:"")+(b.latch?` · 잠김: ${LATCH_NAMES[b.latch]||b.latch}`:"")+` · 속도 ${b.speed==="S"?"저속":"보통"}`;
+    $("beltInfo").textContent=(b.sim?"가상 벨트":"실제 우노")+(b.mode?` · 모드 ${b.mode}`:"")+(b.latch?` · 잠김: ${LATCH_NAMES[b.latch]||b.latch}`:"");
     $("linePill").textContent=LINE_NAMES[s.line]||s.line;
     $("simBtns").classList.toggle("hide",!b.sim);
     $("visionInfo").textContent=`${vinfo.mock?"모의 화면":vinfo.source} · ${vinfo.width}×${vinfo.height} · ${vinfo.model||""}`;
@@ -194,7 +193,7 @@ async function refreshLine(){
       :` · ⚠ 모으는 동안 물체가 ${C.excluded}/${C.collected}장에 찍힘: 벨트를 비우고 다시 만드세요`);
     else if(C&&C.kind==="single") m+=" · 기준: 화면 1장 (벨트가 돌 때 다시 만들면 더 정확)";
     m+=vinfo.roi?` · 판정 구역 [${vinfo.roi.join(", ")}] (settings.yaml vision.roi에 적어 두면 다음에도 씀)`:" · 판정 구역: 화면 전체";
-    if(b.run==="STOP" && b.sim) m+=" · 벨트가 잠겨 있습니다: 모드 1·2에서 '리셋 버튼'을 누르면 출발";
+    if(b.run==="STOP" && b.sim) m+=" · 벨트가 잠겨 있습니다: 모드 1에서 '리셋 버튼'을 누르면 출발";
     if(vinfo.camera==="lost") m+=" · ⚠ 웹캠 끊김: 다시 연결하는 중 (USB를 노트북에 직접 꽂았는지 확인)";
     if(s.error) m+=` · ⚠ ${s.error}`;
     $("visionMsg").textContent=m;
@@ -245,7 +244,7 @@ document.querySelectorAll("button[data-act]").forEach(btn=>btn.addEventListener(
     if(act==="mode") r=await post("/api/line/mode",{mode:Number(btn.dataset.mode)});
     else if(act==="roi-clear") r=await post("/api/line/roi",{roi:null});
     else r=await post("/api/line/"+act);
-    const msgs={baseline:{LEARNING:"빈 벨트 기준을 만드는 중입니다 (약 30초, 벨트를 비워 두세요)",SINGLE:"벨트가 멈춰 있어 지금 화면 1장으로 저장했습니다"},reset:{OK:"출발했습니다",MODE_NOT_1_OR_2:"모드가 1·2가 아니라서 출발하지 않습니다",NOT_LATCHED:"이미 잠김이 아닙니다"}};
+    const msgs={baseline:{LEARNING:"빈 벨트 기준을 만드는 중입니다 (약 30초, 벨트를 비워 두세요)",SINGLE:"벨트가 멈춰 있어 지금 화면 1장으로 저장했습니다"},reset:{OK:"출발했습니다",MODE_NOT_1:"모드가 1(자동)이 아니라서 출발하지 않습니다",NOT_LATCHED:"이미 잠김이 아닙니다"}};
     $("ctlMsg").textContent=(msgs[act]&&msgs[act][r.result])||"완료: "+btn.textContent;
   }catch(e){$("ctlMsg").textContent="안 됨: "+e.message;}
   refreshLine();

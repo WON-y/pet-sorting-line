@@ -102,12 +102,12 @@ def test_stop_aborts_current_bottle():
 def test_gateway_mode_is_recorded_from_hand3():
     c = running()
     c.on_detect(0)
-    acts = gw(c, "MODE,3", 10)                   # 손 3이 일시 정지 → 진행 중이던 병 중단
+    acts = gw(c, "MODE,2", 10)                   # 손 3이 일시 정지 → 진행 중이던 병 중단
     assert c.mode == p.Mode.PAUSE and c.state == "IDLE"
-    assert any(a[1] == "mode" and a[2] == {**a[2], "mode": 3, "by": "hand3"} for a in kinds(acts, "publish"))
+    assert any(a[1] == "mode" and a[2] == {**a[2], "mode": 2, "by": "hand3"} for a in kinds(acts, "publish"))
     assert any(a[1] == "sort" and a[2]["result"] == "ABORTED" for a in kinds(acts, "publish"))
-    assert gw(c, "MODE,3", 20) == []             # 같은 모드 반복은 기록하지 않음
-    acts = gw(c, "MODE,4", 30)
+    assert gw(c, "MODE,2", 20) == []             # 같은 모드 반복은 기록하지 않음
+    acts = gw(c, "MODE,3", 30)
     assert ("arduino", "HOLD") in acts and c.mode == p.Mode.LOCKOUT
     gw(c, "MODE,1", 40)                          # 잠금 해제는 손 3이 판단 (A+B). app은 따라 기록만
     assert c.mode == p.Mode.AUTO
@@ -131,7 +131,7 @@ def test_controller_never_commands_restart():
     """재가동은 리셋 버튼으로만: 상태 머신은 우노에 PAUSE·GO·HOLD 말고는 보내지 않는다."""
     c = running(sorting=True)
     acts = judge(c, "clear_label", "NG")
-    for line in ["MODE,1", "MODE,2", "MODE,3", "MODE,4", "DNG,0", "DNG,1", "DNG,2", "ACK,1,3", "LINK,LOST"]:
+    for line in ["MODE,1", "MODE,2", "MODE,3", "DNG,0", "DNG,1", "DNG,2", "ACK,1,3", "LINK,LOST"]:
         acts += gw(c, line)
     acts += c.tick(10_000) + c.on_arduino(("EVT", "STOP", "HB"), 0) + c.on_arduino(("EVT", "RUN"), 0)
     for a in kinds(acts, "arduino"):
@@ -139,7 +139,7 @@ def test_controller_never_commands_restart():
 
 
 # ---------------- 기본 방식: 벨트를 멈추지 않음 (stop_to_judge: false) ----------------
-FLOW = {"speed_mm_s": {"N": 100, "S": 50}, "hand1_mm": 400, "hand2_mm": 700, "flap_mm": 100,
+FLOW = {"speed_mm_s": {"N": 100}, "hand1_mm": 400, "hand2_mm": 700, "flap_mm": 100,
         "bottle_mm": 200, "flap_ms": 400, "margin_ms": 100}
 # 속도 100mm/s → 날개판이 도는 동안(0.5초) 50mm. 감지 때 병 꼬리 = 판정 구역 들어오는 쪽 가장자리(pos)
 
@@ -198,9 +198,9 @@ def test_position_counts_only_while_running_and_by_speed():
     c.on_arduino(("STATE", "PAUSE", "N"), 1000)
     run_to(c, 2000)
     assert round(c.pos_mm) == 100                 # 멈춘 동안은 그대로
-    c.on_arduino(("STATE", "RUN", "S"), 2000)
+    c.on_arduino(("STATE", "RUN", "N"), 2000)
     run_to(c, 3000)
-    assert round(c.pos_mm) == 150                 # 저속 50mm/s
+    assert round(c.pos_mm) == 200                 # 다시 보통 100mm/s
 
 
 def test_moving_sorting_sends_immediately_when_flaps_free():
@@ -294,5 +294,5 @@ def test_moving_lockout_folds_flaps():
     judge_moving(c, "CO", 0)
     gw(c, "ACK,1,4")
     assert c.flaps == (True, False)
-    gw(c, "MODE,4")
+    gw(c, "MODE,3")
     assert c.flaps == (False, False)

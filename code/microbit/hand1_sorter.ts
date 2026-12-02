@@ -35,13 +35,13 @@ const REST_FINGER = 130
 const LINK_TIMEOUT_MS = 2000 // 신호 손(3) 신호가 이 시간 끊기면 그 자리 멈춤
 
 // ---------------- 약속 (모든 프로그램 공통) ----------------
-// 모드: 1 자동, 2 저속, 3 일시 정지, 4 점검 잠금
+// 모드: 1 자동, 2 일시 정지, 3 점검 잠금 (2026-12-02 저속 없앰)
 // 판정: 0 재검사, 1 투명 적합, 2 내용물 남음, 3 라벨 있음, 4 유색·불투명
 // 라디오: "mode"=모드, "help"=도움 요청(0/1), "dng"=접근 위험(0/1/2),
 //         "jdg"=순번*10+판정 (게이트웨이가 3번 반복 전송, 순번으로 중복 제거)
 
 // ---------------- 상태 ----------------
-let mode = 3                 // 신호가 오기 전에는 멈춤으로 시작
+let mode = 2                 // 신호가 오기 전에는 멈춤으로 시작
 let linkOk = false
 let lastLinkMs = 0
 let wristNow = -1
@@ -93,8 +93,7 @@ function ledOff() {
 function updateLed() {
     if (!linkOk) setColor(80, 0, 80, StartbitRGBColors.Violet)      // 신호 끊김
     else if (mode == 1) setColor(0, 255, 0, StartbitRGBColors.Green)
-    else if (mode == 2) setColor(255, 160, 0, StartbitRGBColors.Yellow)
-    else setColor(255, 0, 0, StartbitRGBColors.Red)                  // 3, 4(깜빡임은 아래 루프)
+    else setColor(255, 0, 0, StartbitRGBColors.Red)                  // 2, 3(깜빡임은 아래 루프)
 }
 
 // ---------------- 동작 규칙 ----------------
@@ -104,7 +103,7 @@ function shouldDivert(cls: number): boolean {
 }
 
 function canMove(): boolean {
-    return linkOk && (mode == 1 || mode == 2)
+    return linkOk && mode == 1
 }
 
 function applyPending() {
@@ -117,18 +116,18 @@ function applyPending() {
 function onModeChange(m: number) {
     mode = m
     updateLed()
-    if (m == 4) {
+    if (m == 3) {
         // 점검 잠금: 날개판을 벨트와 나란히 접고 멈춤, 대기 판정 버림
         pendingTarget = -1
         moveWrist(WRIST_PARALLEL)
-    } else if (m == 1 || m == 2) {
+    } else if (m == 1) {
         applyPending()
     }
-    // m == 3 (일시 정지): 그 자리 멈춤 → 아무것도 하지 않음
+    // m == 2 (일시 정지): 그 자리 멈춤 → 아무것도 하지 않음
 }
 
 function onJudgement(cls: number) {
-    if (mode != 4) {
+    if (mode != 3) {
         let target = shouldDivert(cls) ? WRIST_DIVERT : WRIST_PARALLEL
         if (canMove()) moveWrist(target)
         else pendingTarget = target  // 멈춤·신호 끊김 중이면 재개 후 적용
@@ -145,7 +144,7 @@ radio.onReceivedValue(function (name: string, value: number) {
             updateLed()
             basic.clearScreen()
         }
-        if (value >= 1 && value <= 4 && value != mode) onModeChange(value)
+        if (value >= 1 && value <= 3 && value != mode) onModeChange(value)
         else applyPending()
     } else if (name == "jdg") {
         let seq = Math.idiv(value, 10)
@@ -156,7 +155,7 @@ radio.onReceivedValue(function (name: string, value: number) {
 })
 
 // ---------------- 버튼: 날개판 각도 확인용 ----------------
-// 움직이는 중(자동·저속)에는 무시. 일시 정지·잠금·신호 끊김일 때만 동작
+// 움직이는 중(자동)에는 무시. 일시 정지·잠금·신호 끊김일 때만 동작
 // 각도를 맞출 때 쓰고, 시험이 끝나면 B로 나란히 위치에 돌려 둘 것
 input.onButtonPressed(Button.A, function () {
     if (canMove()) return
@@ -176,7 +175,7 @@ basic.forever(function () {
         updateLed()
         basic.showString("?")
     }
-    if (linkOk && mode == 4) {
+    if (linkOk && mode == 3) {
         blinkOn = !blinkOn
         if (blinkOn) setColor(255, 0, 0, StartbitRGBColors.Red)
         else ledOff()

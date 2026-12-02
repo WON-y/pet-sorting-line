@@ -2,7 +2,8 @@
 //  신호 손 (원격 표시) - 손 4
 //  - 라인에서 떨어진 관리자 쪽에서, 라디오로 받은 모드·위험 상태를
 //    손가락, LED, 소리로 보여 준다. 센서 입력 없음.
-//  - 도움 요청(카드 5)이면 이 손만 파랑 + 호출음 + 손가락 흔들기
+//  - 2026-12-02: 모드 1 자동, 2 일시 정지, 3 점검 잠금 (저속 없앰)
+//  - 도움 요청(카드 4)이면 이 손만 파랑 + 호출음 + 손가락 흔들기
 //  필요한 확장: https://github.com/Hiwonder/StartbitV2
 // =====================================================================
 
@@ -19,7 +20,7 @@ const OPEN_FINGER = 130
 const CLOSE_FINGER = 50
 
 // ---------------- 상태 ----------------
-let mode = 3
+let mode = 2
 let help = false
 let danger = 0
 let linkOk = false
@@ -52,10 +53,9 @@ function fingers(t: boolean, i: boolean, m: boolean, r: boolean, p: boolean, ms:
 // 손 3과 같은 자세 (작업자 수신호를 그대로 따라 함)
 function poseForMode(m: number) {
     if (m == 1) fingers(false, false, true, true, true, 400)        // OK 사인 (엄지·검지 접고 3·4·5 폄)
-    else if (m == 2) fingers(true, false, false, false, false, 400)  // 엄지 척 (엄지만 폄)
-    else if (m == 4) fingers(true, true, true, true, true, 400)     // 손바닥 활짝
-    else fingers(false, false, false, false, false, 400)            // 주먹 (3, 신호 끊김)
-    servo(6, m == 4 ? WRIST_LOCK : WRIST_CENTER, 500)
+    else if (m == 3) fingers(true, true, true, true, true, 400)     // 손바닥 활짝 (점검 잠금)
+    else fingers(false, false, false, false, false, 400)            // 주먹 (2 일시 정지, 신호 끊김)
+    servo(6, m == 3 ? WRIST_LOCK : WRIST_CENTER, 500)
 }
 
 // ---------------- LED·소리 ----------------
@@ -74,7 +74,6 @@ function updateLed() {
     if (!linkOk) setColor(80, 0, 80, StartbitRGBColors.Violet)
     else if (help) setColor(0, 0, 255, StartbitRGBColors.Blue)
     else if (mode == 1) setColor(0, 255, 0, StartbitRGBColors.Green)
-    else if (mode == 2) setColor(255, 160, 0, StartbitRGBColors.Yellow)
     else setColor(255, 0, 0, StartbitRGBColors.Red)
 }
 
@@ -98,7 +97,7 @@ radio.onReceivedValue(function (name: string, value: number) {
     if (name == "mode") {
         lastLinkMs = control.millis()
         if (!linkOk) { linkOk = true; changed = true }
-        if (value >= 1 && value <= 4 && value != mode) { mode = value; changed = true }
+        if (value >= 1 && value <= 3 && value != mode) { mode = value; changed = true }
     } else if (name == "help") {
         let h = value == 1
         if (h != help) { help = h; changed = true }
@@ -123,7 +122,7 @@ basic.forever(function () {
         showState()
         beep(330, 400)
     }
-    if (linkOk && !help && mode == 4) {
+    if (linkOk && !help && mode == 3) {
         blinkOn = !blinkOn
         if (blinkOn) setColor(255, 0, 0, StartbitRGBColors.Red)
         else ledOff()
@@ -166,7 +165,7 @@ basic.forever(function () {
         basic.pause(400)
     } else {
         // 평소: 모드 자세 (신호 끊김이면 주먹)
-        let key = linkOk ? mode : 3
+        let key = linkOk ? mode : 2
         if (posedKey != key) {
             poseForMode(key)
             posedKey = key

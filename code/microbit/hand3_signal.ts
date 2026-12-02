@@ -2,7 +2,8 @@
 //  신호 손 (지시) - 손 3
 //  - WonderCam 특징 학습으로 작업자 수신호를 읽어 모드를 정하고 라디오로 전송
 //    (aihand-factory T7 v3 수신호 인식을 옮겨 옴, 2026-11-25)
-//  - 숫자 카드 인식으로 바꿔 쓸 수 있음 (로고 길게 누르기). 카드 5 = 도움 요청
+//  - 숫자 카드 인식으로 바꿔 쓸 수 있음 (로고 길게 누르기). 카드 4 = 도움 요청
+//  - 2026-12-02: 저속을 없애고 모드를 1 자동, 2 일시 정지, 3 점검 잠금으로 새로 매김. 엄지 척 수신호 없앰
 //  - 손가락으로 모드를 복창(사람 수신호를 그대로 따라 함), 초음파로 작업자 접근 감지
 //  - 이 손이 모드의 "기준"이다. 0.3초마다 모드를 다시 보내고(살아 있음 신호),
 //    이 신호가 끊기면 다른 손과 벨트는 스스로 멈춘다.
@@ -18,24 +19,25 @@
 //
 //  WonderCam 특징 학습(본체에서 미리 학습, 카메라 높이·거리를 시연 때와 같게):
 //    ID 1 = OK 사인        → 1 자동
-//    ID 2 = 엄지 척        → 2 저속  (V는 활짝(4)으로 오인식돼 2026-11-29 바꿈)
-//    ID 3 = 주먹           → 3 일시 정지
-//    ID 4 = 손바닥 활짝    → 4 점검 잠금
+//    ID 2 = (예전 엄지 척) → 무시. 저속을 없애서 쓰지 않음 (학습이 남아 있어도 됨, 2026-12-02)
+//    ID 3 = 주먹           → 2 일시 정지
+//    ID 4 = 손바닥 활짝    → 3 점검 잠금
 //    ID 5 = 빈 배경, ID 6·7 = 사람만 서 있음(선택) → "없음"으로 처리
+//  학습 ID와 모드 번호가 다르다. 바꾸는 표는 readOnce()의 SIGN_TO_CMD. 숫자 카드는 번호 그대로 (1~3 모드, 4 도움 요청)
 //  카메라는 작업대(화이트보드)를 내려다보게 고정해 몸이 화면에 안 들어오게 한다.
 //
-//  올라가기(→ 자동·저속, 정지에서 출발 또는 저속 → 자동):
-//    ① 같은 수신호를 2초 유지, 그 동안 프레임 80% 이상 → ② 접근 위험이 없을 때만
+//  올라가기(일시 정지 → 자동):
+//    ① OK 사인을 2초 유지, 그 동안 프레임 80% 이상 → ② 접근 위험이 없을 때만
 //    → ③ 재가동 예고 3초 (노랑, LED 3·2·1, 손가락 3→2→1개, 삐) → 모드 변경·전송
-//    ①·③ 중 활짝·A 버튼·사람 접근이면 바로 취소, 주먹은 약 1초 연속이면 취소 (엄지 척 오인식 대비)
-//  내려가기(자동 → 저속), 일시 정지: 약 0.5초 연속이면 즉시. 점검 잠금: 약 1초 연속.
+//    ①·③ 중 활짝·A 버튼·사람 접근이면 바로 취소, 주먹은 약 1초 연속이면 취소 (OK 사인 오인식 대비)
+//  일시 정지: 약 0.5초 연속이면 즉시. 점검 잠금: 약 1초 연속.
 
 // ---------------- 설정 (★ 표시는 실물에 맞춰 꼭 확인) ----------------
 const RADIO_GROUP = 73       // ★ 손 4대 + 게이트웨이 모두 같은 값
 
 // 접근 거리 (mm). 초음파 시험 뒤 확정
 const WARN_MM = 400          // ★ 주의: "멈춰" 손짓 + 경고음
-const STOP_MM = 200          // ★ 정지: 일시 정지(모드 3)로 전환
+const STOP_MM = 200          // ★ 정지: 일시 정지(모드 2)로 전환
 const WARN_CONFIRM = 3       // 주의는 연속 n번 감지해야 인정 (오경보 필터)
                              // 정지는 1번만 감지해도 즉시 멈춤
 
@@ -47,9 +49,9 @@ const SONAR_ON = false
 // 인식 (T7 v3 값)
 const CONF = 0.5             // ★ 이 신뢰도 이상만 인정 (T7: 틀릴 때도 0.8~0.9라 이것만으로는 못 거름)
 const NEED = 5               // 같은 번호 연속 n프레임이면 확정 (약 0.5초)
-const LOCK_NEED = 10         // 점검 잠금(4)은 오인식 대비 더 길게 (약 1초)
+const LOCK_NEED = 10         // 점검 잠금(3)은 오인식 대비 더 길게 (약 1초)
 const PERIOD = 80            // 읽기 간격 ms (읽기 자체 시간 포함 약 0.1초)
-const EMPTY_ID = 5           // 특징 학습에서 "빈 배경"으로 학습한 ID (6·7도 "없음")
+// 빈 배경(ID 5)·사람만(6·7)은 아래 SIGN_TO_CMD에서 0(없음)으로 바꾼다
 const HOLD_MS = 2000         // ★ 올라가기 유지 시간 (2026-11-29 3초→2초)
 const HOLD_PCT = 80          // 유지 시간 동안 같은 수신호 프레임 비율(%) 기준
 const COUNT_MS = 3000        // 재가동 예고(카운트다운) 시간
@@ -66,12 +68,13 @@ const OPEN_FINGER = 130
 const CLOSE_FINGER = 50
 
 // ---------------- 약속 (모든 프로그램 공통) ----------------
-// 모드: 1 자동, 2 저속, 3 일시 정지, 4 점검 잠금
-// 도움 요청은 모드와 별개 (카드 5 또는 로고 터치, 벨트·작업 손은 그대로)
-// 라디오: "mode"=1~4, "help"=0/1, "dng"=0 정상/1 주의/2 정지거리
+// 모드: 1 자동, 2 일시 정지, 3 점검 잠금 (2026-12-02 저속 없앰)
+// 도움 요청은 모드와 별개 (카드 4 또는 로고 터치, 벨트·작업 손은 그대로)
+// 라디오: "mode"=1~3, "help"=0/1, "dng"=0 정상/1 주의/2 정지거리
+// 아래 "번호"(cand, last, onCommand의 c)는 1·2·3 = 모드, 4 = 도움 요청, 0 = 없음
 
 // ---------------- 상태 ----------------
-let mode = 3                 // 켜지면 일시 정지로 시작 → 수신호 1·2로 출발
+let mode = 2                 // 켜지면 일시 정지로 시작 → 수신호 1(OK)로 출발
 let help = false
 let danger = 0
 let src = 0                  // 0 = 수신호(특징 학습), 1 = 숫자 카드
@@ -84,12 +87,12 @@ let cand = 0                 // 지금 연속으로 보이는 번호 (0 = 없음
 let candN = 0
 let candStart = 0
 let last = 0                 // 마지막으로 확정한 번호 (계속 보여 줘도 한 번만 반응)
-let hold = 0                 // 2초 유지 확인 중인 목표 모드 (1·2), 0이면 없음
+let hold = 0                 // 2초 유지 확인 중인 목표 모드 (1), 0이면 없음
 let holdStart = 0
 let holdHit = 0
 let holdTotal = 0
 let holdCol = 0
-let count = 0                // 재가동 예고 중인 목표 모드 (1·2), 0이면 없음
+let count = 0                // 재가동 예고 중인 목표 모드 (1), 0이면 없음
 let countStart = 0
 let countN = 0               // 예고 남은 초 (3·2·1), 손 동작 루프가 손가락으로 보여 줌
 let lastMm = 0               // 마지막 초음파 거리 (기록용)
@@ -133,10 +136,9 @@ function fingers(t: boolean, i: boolean, m: boolean, r: boolean, p: boolean, ms:
 // 사람 수신호를 그대로 따라 함 (손 4도 같은 자세)
 function poseForMode(m: number) {
     if (m == 1) fingers(false, false, true, true, true, 400)        // OK 사인 (엄지·검지 접고 3·4·5 폄)
-    else if (m == 2) fingers(true, false, false, false, false, 400)  // 엄지 척 (엄지만 폄)
-    else if (m == 4) fingers(true, true, true, true, true, 400)     // 손바닥 활짝
-    else fingers(false, false, false, false, false, 400)            // 주먹 (3)
-    // 손목은 모든 모드에서 가운데. 4(점검 잠금)에서 손목을 돌리면 카메라에 비치는 배경이 바뀌어
+    else if (m == 3) fingers(true, true, true, true, true, 400)     // 손바닥 활짝 (점검 잠금)
+    else fingers(false, false, false, false, false, 400)            // 주먹 (2 일시 정지)
+    // 손목은 모든 모드에서 가운데. 점검 잠금에서 손목을 돌리면 카메라에 비치는 배경이 바뀌어
     // 수신호 인식이 흔들렸다 (2026-11-29). 손 4는 그대로 손목을 돌려 표시한다.
     servo(6, WRIST_CENTER, 500)
 }
@@ -156,8 +158,7 @@ function ledOff() {
 function updateLed() {
     if (count != 0) setColor(255, 160, 0, StartbitRGBColors.Yellow)  // 재가동 예고
     else if (mode == 1) setColor(0, 255, 0, StartbitRGBColors.Green)
-    else if (mode == 2) setColor(255, 160, 0, StartbitRGBColors.Yellow)
-    else setColor(255, 0, 0, StartbitRGBColors.Red)
+    else setColor(255, 0, 0, StartbitRGBColors.Red)                  // 2, 3(깜빡임은 아래 루프)
 }
 
 function beep(freq: number, ms: number) {
@@ -198,8 +199,8 @@ function broadcast() {
 }
 
 // 모드를 바꾸면 진행 중인 올라가기(유지 확인·예고)는 끝낸다
-// why = 바꾼 원인 (기록용): cam3·cam4 수신호, card3·card4 숫자 카드, down2 자동→저속,
-//       up1·up2 2초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제
+// why = 바꾼 원인 (기록용): cam2·cam3 수신호, card2·card3 숫자 카드,
+//       up1 2초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제
 function setMode(m: number, why: string) {
     hold = 0
     count = 0
@@ -246,7 +247,10 @@ function setSrc(s: number) {
     hold = 0; count = 0
 }
 
-// 한 프레임 읽기 → 번호 1~5 (0 = 없음)
+// 수신호 학습 ID → 번호 (0 = 없음). ID 2(예전 엄지 척)는 무시, 5 빈 배경·6·7 사람만도 없음
+const SIGN_TO_CMD = [0, 1, 0, 2, 3, 0, 0, 0]
+
+// 한 프레임 읽기 → 번호 1~4 (0 = 없음)
 function readOnce(): number {
     wondercam.UpdateResult()
     let id = 0
@@ -255,12 +259,12 @@ function readOnce(): number {
         id = wondercam.FlMaxConfidenceID()
         conf = wondercam.FlMaxConfidence()
         rawId = id
-        if (id == EMPTY_ID || id > 5) id = 0       // 빈 배경·사람만 서 있음·쓰지 않는 ID
+        id = (id >= 0 && id < SIGN_TO_CMD.length) ? SIGN_TO_CMD[id] : 0
     } else {
         id = wondercam.NumberWithMaxConfidence()
         conf = wondercam.MaxConfidenceOfNumber()
         rawId = id
-        if (id < 1 || id > 5) id = 0
+        if (id < 1 || id > 4) id = 0               // 카드 1~3 모드, 4 도움 요청
     }
     rawConf = conf
     return conf >= CONF ? id : 0
@@ -268,30 +272,24 @@ function readOnce(): number {
 
 // ---------------- 확정된 번호 처리 ----------------
 function onCommand(c: number) {
-    if (c == 5) {                              // 도움 요청 (카드 5): 잠금 중에도 가능
+    if (c == 4) {                              // 도움 요청 (카드 4): 잠금 중에도 가능
         setHelp(true)
         beep(988, 150)
         return
     }
-    if (mode == 4) { reject("lock"); return }  // 점검 잠금 중에는 수신호·카드로 못 바꿈 (A+B로 해제)
-    if (c == 3 && mode == 3) {                 // 이미 일시 정지: 진행 중인 올라가기만 취소 (X 표시·기록)
+    if (mode == 3) { reject("lock"); return }  // 점검 잠금 중에는 수신호·카드로 못 바꿈 (A+B로 해제)
+    if (c == 2 && mode == 2) {                 // 이미 일시 정지: 진행 중인 올라가기만 취소 (X 표시·기록)
         setHelp(false)
         cancelUp()
         return
     }
-    if (c == 3 || c == 4) {                    // 일시 정지·점검 잠금: 즉시
+    if (c == 2 || c == 3) {                    // 일시 정지·점검 잠금: 즉시
         setHelp(false)
         setMode(c, (src == 0 ? "cam" : "card") + c)
-        beep(c == 3 ? 523 : 330, 600)
+        beep(c == 2 ? 523 : 330, 600)
         return
     }
-    // c == 1 또는 2
-    if (c == 2 && mode == 1) {                 // 내려가기 = 즉시
-        setHelp(false)
-        setMode(2, "down2")
-        beep(880, 120)
-        return
-    }
+    // c == 1 (자동으로 출발)
     if (c == mode || c == count || c == hold) return
     if (danger != 0) { reject("near"); return }  // 사람이 가까이 있으면 출발 금지
     // 올라가기 = 2초 유지 확인 시작. 이미 연속으로 본 NEED 프레임도 셈
@@ -361,10 +359,10 @@ basic.forever(function () {
     }
 
     // 확정: 같은 번호가 NEED(잠금은 LOCK_NEED)프레임 연속
-    // 이미 일시 정지(3)인데 올라가기·예고 중이면 주먹도 약 1초 봐야 취소한다.
-    // 엄지 척(2)이 잠깐 주먹으로 읽혀 출발이 계속 취소되던 문제 (2026-11-29). 달리는 중(1·2)의 주먹은 그대로 0.5초
+    // 이미 일시 정지(2)인데 올라가기·예고 중이면 주먹도 약 1초 봐야 취소한다.
+    // 출발 수신호가 잠깐 주먹으로 읽혀 출발이 계속 취소되던 문제 (2026-11-29). 달리는 중(1)의 주먹은 그대로 0.5초
     let need = NEED
-    if (cand == 4 || (cand == 3 && mode == 3 && (hold != 0 || count != 0))) need = LOCK_NEED
+    if (cand == 3 || (cand == 2 && mode == 2 && (hold != 0 || count != 0))) need = LOCK_NEED
     if (candN == need) {
         if (cand == 0) last = 0                   // 치웠음 → 같은 번호를 다시 보이면 다시 반응
         else if (cand != last) { last = cand; onCommand(cand) }
@@ -393,8 +391,8 @@ basic.forever(function () {
     if (newDanger == 2) {
         hold = 0
         count = 0
-        if (mode != 4 && mode != 3) {
-            setMode(3, "sonar")         // 정지: 사람이 물러나도 스스로 다시 돌지 않음
+        if (mode != 3 && mode != 2) {
+            setMode(2, "sonar")         // 정지: 사람이 물러나도 스스로 다시 돌지 않음
             beep(1200, 600)
         }
     }
@@ -439,7 +437,7 @@ basic.forever(function () {
 // ---------------- 살아 있음 신호 + 잠금 깜빡임 ----------------
 basic.forever(function () {
     broadcast()
-    if (mode == 4) {
+    if (mode == 3) {
         blinkOn = !blinkOn
         if (blinkOn) setColor(255, 0, 0, StartbitRGBColors.Red)
         else ledOff()
@@ -450,8 +448,8 @@ basic.forever(function () {
 // ---------------- 버튼·터치 ----------------
 // A: 즉시 일시 정지 (수신호 없이 급히 멈출 때). 올라가기·예고 중이면 취소
 input.onButtonPressed(Button.A, function () {
-    if (mode != 4) {
-        setMode(3, "btnA")
+    if (mode != 3) {
+        setMode(2, "btnA")
         beep(660, 200)
     }
 })
@@ -459,10 +457,10 @@ input.onButtonPressed(Button.A, function () {
 input.onButtonPressed(Button.B, function () {
     setHelp(false)
 })
-// A+B: 점검 잠금 해제 → 일시 정지(3). 출발은 다시 수신호 1·2로
+// A+B: 점검 잠금 해제 → 일시 정지(2). 출발은 다시 수신호 1(OK)로
 input.onButtonPressed(Button.AB, function () {
-    if (mode == 4) {
-        setMode(3, "btnAB")
+    if (mode == 3) {
+        setMode(2, "btnAB")
         beep(523, 150)
         beep(784, 150)
     }

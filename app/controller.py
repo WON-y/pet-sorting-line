@@ -164,8 +164,7 @@ class LineController:
     # ---------- 벨트를 멈추지 않을 때: 판정을 손에 보낼 시각 (modes_and_states.md 5절) ----------
     def flow_ready(self) -> bool:
         speed = self.flow.get("speed_mm_s") or {}
-        return all(self.flow.get(k) is not None for k in FLOW_KEYS) and \
-            speed.get("N") is not None and speed.get("S") is not None
+        return all(self.flow.get(k) is not None for k in FLOW_KEYS) and speed.get("N") is not None
 
     def _speed_mm_s(self) -> float:
         return float((self.flow.get("speed_mm_s") or {}).get(self.speed) or 0.0)

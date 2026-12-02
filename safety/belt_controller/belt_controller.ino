@@ -7,15 +7,15 @@
  * ★ 이 파일을 고치면 정지 시험 N1~N5를 다시 하고 docs/tests/kpi_log.md에 기록한다.
  *
  * 하는 일
- * - 게이트웨이 micro:bit가 보내는 모드(2비트)대로 벨트 속도를 바꾼다. 자동 = 보통, 저속 = 느리게.
+ * - 게이트웨이 micro:bit가 보내는 모드(2비트)가 자동(01)일 때만 돈다. 저속(10)은 2026-12-02에 없앴고, 10이 오면 정지로 본다.
  * - 노트북(웹캠 판정)이 PAUSE를 보내면 검사 자리에서 잠깐 멈추고, GO를 받으면 다시 간다 (검사용 멈춤, 잠기지 않음).
  * - (선택) IR 도착 센서가 병을 보면 스스로 검사 멈춤을 하고 EVT,ARRIVE를 보낸다. 웹캠 감지의 보조.
  *
  * 안전: 아래 경우에는 즉시(감속 없이) 멈추고 "잠김" 상태가 된다.
  *   1) 전원을 켰을 때                     2) micro:bit 살아 있음 신호(하트비트)가 끊겼을 때
- *   3) 모드 핀이 정지(00)·점검 잠금(11)일 때 — 손 3의 정지 거리 감지·주먹 수신호·잠금, 선 빠짐(11) 포함
+ *   3) 모드 핀이 자동(01)이 아닐 때 — 정지(00)·점검 잠금(11)·안 쓰는 값(10). 손 3의 정지 거리 감지·주먹 수신호·잠금, 선 빠짐(11) 포함
  *   4) 비상정지 버튼 (감지 배선을 했을 때)   5) 노트북 HOLD 명령   6) (선택) IR 커튼
- *   잠김은 "모드 핀이 자동(01)·저속(10)" + "하트비트 정상" + "리셋 버튼"이 모두 맞아야만 풀린다.
+ *   잠김은 "모드 핀이 자동(01)" + "하트비트 정상" + "리셋 버튼"이 모두 맞아야만 풀린다.
  *   노트북·시리얼로는 풀 수 없다. 비상정지 버튼은 이 프로그램과 상관없이 12V 전원을 직접 끊도록 배선한다.
  *
  * 배선 (safety/README.md 핀 표와 같게)
@@ -29,12 +29,12 @@
  *
  * 시리얼 (115200bps, 줄 끝: 새 줄)
  *   노트북 → 우노:  PAUSE  GO  HOLD  PING                       (protocol.md 4절)
- *   우노 → 노트북:  EVT,STOP,<원인>  EVT,RUN  EVT,PAUSE  EVT,ARRIVE  STATE,<RUN|PAUSE|STOP>,<N|S>  PONG
- *   사람용 조정:    ?  상태 출력      N800  자동 속도(스텝/초)   S300  저속 속도   A1500  가속도
- *                   D  방향 반대로    T  시험 모드 켜기/끄기   1~4  (시험 모드에서만) 모드 지정
+ *   우노 → 노트북:  EVT,STOP,<원인>  EVT,RUN  EVT,PAUSE  EVT,ARRIVE  STATE,<RUN|PAUSE|STOP>,N  PONG
+ *   사람용 조정:    ?  상태 출력      N800  자동 속도(스텝/초)   A1500  가속도
+ *                   D  방향 반대로    T  시험 모드 켜기/끄기   1~3  (시험 모드에서만) 모드 지정 (1 자동, 2 정지, 3 잠금)
  *   ※ 시험 모드는 micro:bit 없이 속도·방향을 맞추는 용도다. 하트비트 검사를 건너뛰므로 사람이 옆에 있을 때만 쓴다.
  *     시험 모드에서도 재가동은 리셋 버튼으로만 한다.
- *   ※ 속도 값을 정하면 아래 NORMAL_SPS / SLOW_SPS에 적어 두기 (전원 끄면 초기화됨)
+ *   ※ 속도 값을 정하면 아래 NORMAL_SPS에 적어 두기 (전원 끄면 초기화됨)
  */
 
 // ---------------- 핀 ----------------
@@ -52,7 +52,6 @@ const uint8_t PIN_RELAY = 12;
 
 // ---------------- 설정 (★ 실물에 맞춰 조정) ----------------
 float NORMAL_SPS = 800;           // ★ 자동 속도 (스텝/초). TB6600 마이크로스텝 설정에 따라 달라짐
-float SLOW_SPS = 300;             // ★ 저속 속도
 float ACCEL_SPS2 = 1500;          // 가속도. 출발할 때 탈조(헛돎)하면 낮추기
 bool DIR_FORWARD = true;          // ★ 벨트가 반대로 돌면 false (또는 시리얼 D)
 const float MIN_SPS = 50;         // 이보다 느리면 정지로 봄
@@ -71,7 +70,7 @@ const unsigned long STATE_PERIOD_MS = 1000;      // STATE 주기 출력
 const unsigned long PULSE_US = 10;               // 스텝 펄스 폭
 
 // ---------------- 상태 ----------------
-enum Mode { M_STOP = 0, M_NORMAL = 1, M_SLOW = 2, M_LOCK = 3 };   // 핀 값 (P1,P0)
+enum Mode { M_STOP = 0, M_NORMAL = 1, M_UNUSED = 2, M_LOCK = 3 };   // 핀 값 (P1,P0). 2(10)는 예전 저속, 지금은 정지로 봄
 enum Latch { L_NONE = 0, L_POWERON, L_HEARTBEAT, L_MODE, L_ESTOP, L_HOLD, L_IR };
 
 Mode mode = M_STOP;
@@ -101,7 +100,7 @@ String rxLine = "";
 const char *modeName(Mode m) {
   switch (m) {
     case M_NORMAL: return "NORMAL";
-    case M_SLOW:   return "SLOW";
+    case M_UNUSED: return "UNUSED";
     case M_LOCK:   return "LOCK";
     default:       return "STOP";
   }
@@ -131,7 +130,6 @@ void printStatus() {
   Serial.print(F(",latch="));      Serial.print(latchName(latch));
   Serial.print(F(",sps="));        Serial.print((int)currentSps);
   Serial.print(F(",normal="));     Serial.print((int)NORMAL_SPS);
-  Serial.print(F(",slow="));       Serial.print((int)SLOW_SPS);
   Serial.print(F(",hb="));         Serial.print(hbOk ? 1 : 0);
   Serial.print(F(",test="));       Serial.println(testMode ? 1 : 0);
 }
@@ -140,7 +138,7 @@ void printState() {
   Serial.print(F("STATE,"));
   Serial.print(runName());
   Serial.print(F(","));
-  Serial.println(mode == M_SLOW ? "S" : "N");
+  Serial.println("N");                 // 저속 없음 (2026-12-02). 형식은 protocol.md 4절 그대로
 }
 
 // 출력: 잠김이면 드라이버 끔(ENA) + 전원 릴레이 개방 (이중). 검사 멈춤은 토크 유지
@@ -203,13 +201,13 @@ bool resetPressedEdge() {
   return false;
 }
 
-// 재가동: 리셋 버튼으로만. 모드 핀이 자동·저속(카드·수신호 1 또는 2), 하트비트 정상, 위험 없음일 때만
+// 재가동: 리셋 버튼으로만. 모드 핀이 자동(카드·수신호 1), 하트비트 정상, 위험 없음일 때만
 void tryClearLatch() {
   if (latch == L_NONE) return;
   if (!testMode && !hbOk)                  { Serial.println(F("RESET,REFUSED,no heartbeat")); return; }
   if (estopPressed())                      { Serial.println(F("RESET,REFUSED,estop pressed")); return; }
   if (curtainBlocked())                    { Serial.println(F("RESET,REFUSED,ir curtain")); return; }
-  if (mode != M_NORMAL && mode != M_SLOW)  { Serial.println(F("RESET,REFUSED,mode not 1 or 2")); return; }
+  if (mode != M_NORMAL)                    { Serial.println(F("RESET,REFUSED,mode not 1")); return; }
   latch = L_NONE;
   paused = false;
   arriveLatched = false;
@@ -240,7 +238,6 @@ void handleCommand(String cmd) {
   long v = cmd.substring(1).toInt();
   if (c == '?') { printStatus(); return; }
   if (c == 'N' && v > 0) { NORMAL_SPS = v; Serial.print(F("SET,normal=")); Serial.println(v); return; }
-  if (c == 'S' && v > 0) { SLOW_SPS = v;   Serial.print(F("SET,slow="));   Serial.println(v); return; }
   if (c == 'A' && v > 0) { ACCEL_SPS2 = v; Serial.print(F("SET,accel="));  Serial.println(v); return; }
   if (c == 'D' && cmd.length() == 1) {
     DIR_FORWARD = !DIR_FORWARD;
@@ -255,8 +252,8 @@ void handleCommand(String cmd) {
     Serial.print(F("TEST,")); Serial.println(testMode ? F("ON (micro:bit ignored)") : F("OFF"));
     return;
   }
-  if (testMode && cmd.length() == 1 && c >= '1' && c <= '4') {
-    const Mode map[] = { M_NORMAL, M_SLOW, M_STOP, M_LOCK };   // 카드 번호와 같은 의미
+  if (testMode && cmd.length() == 1 && c >= '1' && c <= '3') {
+    const Mode map[] = { M_NORMAL, M_STOP, M_LOCK };   // 카드 번호와 같은 의미 (1 자동, 2 일시 정지, 3 점검 잠금)
     testCmd = map[c - '1'];
     Serial.print(F("TEST,mode=")); Serial.println(modeName(testCmd));
     return;
@@ -299,7 +296,6 @@ void updateTarget() {
   if (latch != L_NONE || paused) { targetSps = 0; currentSps = 0; return; }   // 멈춤은 감속 없이 즉시
   switch (mode) {
     case M_NORMAL: targetSps = NORMAL_SPS; break;
-    case M_SLOW:   targetSps = SLOW_SPS;   break;
     default:       targetSps = 0; currentSps = 0; break;
   }
 }
@@ -314,7 +310,7 @@ void rampSpeed() {
     if (currentSps < MIN_SPS) currentSps = MIN_SPS;
     currentSps = min(targetSps, currentSps + dv);
   } else if (currentSps > targetSps) {
-    currentSps = max(targetSps, currentSps - dv);   // 자동 → 저속은 부드럽게 감속
+    currentSps = max(targetSps, currentSps - dv);   // 속도 값을 낮췄을 때만 부드럽게 감속 (멈춤은 위에서 즉시)
     if (currentSps < MIN_SPS) currentSps = 0;
   }
 }
@@ -371,7 +367,7 @@ void loop() {
   if (estopPressed()) setLatch(L_ESTOP);
   if (curtainBlocked()) setLatch(L_IR);
   if (!testMode && !hbOk) setLatch(L_HEARTBEAT);
-  if (mode == M_STOP || mode == M_LOCK) setLatch(L_MODE);
+  if (mode != M_NORMAL) setLatch(L_MODE);         // 00·10·11 모두 정지 (10 = 안 쓰는 값)
 
   // 3) 재가동: 리셋 버튼으로만
   if (resetPressedEdge()) tryClearLatch();

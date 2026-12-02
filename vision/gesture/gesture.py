@@ -1,14 +1,14 @@
 """손가락 수 → 운전 모드 번호 (R6). 정지에는 쓰지 않는다 (safety_rules.md 1절 5항).
 
 규칙 (modes_and_states.md 1절과 같아야 함):
-  손가락 1개 → 모드 1(자동, 재가동 확인용), 2개 → 모드 2(저속), 4개 → 모드 4(점검 잠금)
+  손가락 1개 → 모드 1(자동, 재가동 확인용), 3개 → 모드 3(점검 잠금). 2026-12-02 저속 없앰
   그 밖의 손가락 수는 무시.
 """
 from __future__ import annotations
 
 from collections import deque
 
-FINGERS_TO_MODE = {1: 1, 2: 2, 4: 4}
+FINGERS_TO_MODE = {1: 1, 3: 3}
 
 
 class GestureConfirmer:

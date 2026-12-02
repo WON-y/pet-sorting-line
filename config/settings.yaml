@@ -86,7 +86,7 @@ app:
   settle_ms: 400            # (stop_to_judge: true) 벨트를 멈춘 뒤 사진을 찍기까지 기다리는 시간 (흔들림 방지)
   resume_delay_ms: 2000     # (stop_to_judge: true) 판정 뒤 벨트를 자동으로 다시 출발시키기까지 시간
   flow:                     # (stop_to_judge: false, sorting: true) 판정을 손에 보낼 시각 계산. 실측해서 채움
-    speed_mm_s: {N: null, S: null}   # 벨트 속도 mm/초 (보통 N, 저속 S). 테이프 표시가 1m 가는 시간으로 잼
+    speed_mm_s: {N: null}            # 벨트 속도 mm/초 (보통 N. 저속 S는 2026-12-02 없앰). 테이프 표시가 1m 가는 시간으로 잼
     hand1_mm: null          # 판정 구역 '들어오는 쪽' 가장자리 → 손 1 날개판 앞끝 (벨트 방향 거리)
     hand2_mm: null          # 판정 구역 '들어오는 쪽' 가장자리 → 손 2 날개판 앞끝
     flap_mm: null           # 날개판이 벨트를 따라 차지하는 길이 (병이 이만큼 더 가야 다 지남)

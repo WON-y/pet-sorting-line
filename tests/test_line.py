@@ -12,9 +12,9 @@ from vision.bottle.preprocess import bottle_image, crop_box
 
 
 def test_sim_belt_starts_latched_and_needs_reset_in_mode_1_or_2():
-    b = SimBelt(mode=3)
+    b = SimBelt(mode=2)
     assert b.run == "STOP" and b.read_lines() == ["EVT,STOP,POWERON"]
-    assert b.press_reset() == "MODE_NOT_1_OR_2" and b.run == "STOP"
+    assert b.press_reset() == "MODE_NOT_1" and b.run == "STOP"
     b.set_mode(1)
     assert b.run == "STOP"                       # 모드만 바꿔서는 출발하지 않음
     assert b.press_reset() == "OK" and b.run == "RUN"
@@ -28,7 +28,7 @@ def test_sim_belt_pause_go_and_stops():
     assert b.run == "PAUSE" and "EVT,PAUSE" in b.read_lines()
     b.send("GO\n")
     assert b.run == "RUN"
-    b.set_mode(3)                                # 손 3 정지 (사람 접근 등)
+    b.set_mode(2)                                # 손 3 일시 정지 (사람 접근 등)
     assert b.run == "STOP" and "EVT,STOP,MODE" in b.read_lines()
     b.set_mode(1)
     b.send("GO\n")

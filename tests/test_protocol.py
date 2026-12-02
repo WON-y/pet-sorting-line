@@ -21,15 +21,18 @@ def test_hands_divert_rule_matches_codes():
         assert p.CODE_TO_HAND[code] == hand
 
 
-def test_mode_3_is_pause():
-    assert p.Mode(3) == p.Mode.PAUSE
+def test_modes_renumbered_without_slow():
+    # 2026-12-02: 저속 없앰. 1 자동, 2 일시 정지, 3 점검 잠금, 카드 4 = 도움 요청(모드 아님)
+    assert [int(m) for m in p.Mode] == [1, 2, 3]
+    assert p.Mode(2) == p.Mode.PAUSE and p.Mode(3) == p.Mode.LOCKOUT
     assert p.UNO_PIN_MODES[int(p.Mode.PAUSE)] == 0b00
+    assert not hasattr(p.Mode, "SLOW")
     with pytest.raises(ValueError):
-        p.Mode(5)                                   # 도움 요청은 모드가 아니라 help
+        p.Mode(p.HELP_CARD)                         # 도움 요청은 모드가 아니라 help
 
 
 @pytest.mark.parametrize("line,kind,a,b", [
-    ("ACK,57,4", "ACK", 57, 4), ("MODE,3", "MODE", 3, None), ("HELP,1", "HELP", 1, None),
+    ("ACK,57,4", "ACK", 57, 4), ("MODE,2", "MODE", 2, None), ("HELP,1", "HELP", 1, None),
     ("DNG,2", "DANGER", 2, None), ("LINK,OK", "LINK", 1, None), ("LINK,LOST", "LINK", 0, None),
     ("ERR,J9", "ERR", None, None), ("DNG,1\r", "DANGER", 1, None),
 ])
@@ -37,7 +40,7 @@ def test_parse_gateway_line(line, kind, a, b):
     assert p.parse_gateway_line(line) == p.GatewayMsg(kind, a, b)
 
 
-@pytest.mark.parametrize("line", ["", "garbage", "MODE,5", "MODE,x", "DNG,3", "HELP,2", "LINK,MAYBE",
+@pytest.mark.parametrize("line", ["", "garbage", "MODE,4", "MODE,5", "MODE,x", "DNG,3", "HELP,2", "LINK,MAYBE",
                                   "ACK,1,9", "ACK,1", "RX:M1", "PIN:STOP"])
 def test_unknown_gateway_lines_are_ignored(line):
     assert p.parse_gateway_line(line) is None
@@ -47,8 +50,7 @@ def test_priority_order():
     assert p.effective_state(p.Mode.LOCKOUT, p.Danger.STOP) == "STOP"
     assert p.effective_state(p.Mode.LOCKOUT, p.Danger.WARN) == "LOCKOUT"
     assert p.effective_state(p.Mode.PAUSE, p.Danger.WARN) == "PAUSE"
-    assert p.effective_state(p.Mode.SLOW, p.Danger.WARN) == "WARN"
-    assert p.effective_state(p.Mode.SLOW, p.Danger.NONE) == "SLOW"
+    assert p.effective_state(p.Mode.AUTO, p.Danger.WARN) == "WARN"
     assert p.effective_state(p.Mode.AUTO, p.Danger.NONE) == "AUTO"
 
 
@@ -80,7 +82,8 @@ def test_topics():
 
 
 def test_uno_mode_pins_fail_safe():
-    # 선이 빠지면 INPUT_PULLUP으로 11 → 점검 잠금(4) = 멈춤. 1·2만 리셋으로 출발 가능
-    assert p.UNO_PIN_MODES == {1: 0b01, 2: 0b10, 3: 0b00, 4: 0b11}
-    assert p.UNO_RUN_MODES == (1, 2)
+    # 선이 빠지면 INPUT_PULLUP으로 11 → 점검 잠금(3) = 멈춤. 1만 리셋으로 출발 가능
+    assert p.UNO_PIN_MODES == {1: 0b01, 2: 0b00, 3: 0b11}
+    assert 0b10 not in p.UNO_PIN_MODES.values()     # 저속 핀 값은 쓰지 않음 (우노는 정지로 봄)
+    assert p.UNO_RUN_MODES == (1,)
     assert set(p.STOP_CAUSES) >= {"POWERON", "HB", "MODE", "HOLD"}

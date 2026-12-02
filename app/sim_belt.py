@@ -2,7 +2,7 @@
 
 센서·컨베이어 없이 대시보드에서 전체 흐름을 시험하기 위한 것이다. 실제 우노와 같은 규칙을 따른다.
 - 켜면 잠김(STOP, POWERON). 모드가 1·2일 때 리셋 버튼(press_reset)을 눌러야만 RUN
-- 모드 3(정지)·4(점검 잠금)가 되면 즉시 잠김
+- 모드 2(일시 정지)·3(점검 잠금)이 되면 즉시 잠김
 - PAUSE → 검사 멈춤, GO → 다시 RUN, HOLD → 잠김
 - 1초마다 STATE 줄
 
@@ -19,7 +19,7 @@ class SimBelt:
     is_sim = True
 
     def __init__(self, mode: int = 1, state_period_ms: int = 1000):
-        self.mode = mode                 # 손 3 카드·수신호 흉내 (1 자동, 2 저속, 3 정지, 4 점검 잠금)
+        self.mode = mode                 # 손 3 카드·수신호 흉내 (1 자동, 2 일시 정지, 3 점검 잠금)
         self.latch: str | None = "POWERON"
         self.paused = False
         self.position = 0.0              # 벨트가 움직인 거리 (모의 화면용, 임의 단위)
@@ -38,7 +38,7 @@ class SimBelt:
 
     @property
     def speed(self) -> str:
-        return "S" if self.mode == 2 else "N"
+        return "N"                       # 저속 없음 (2026-12-02)
 
     def moving(self) -> bool:
         return self.run == "RUN"
@@ -55,7 +55,7 @@ class SimBelt:
     # ---- 사람 조작 흉내 (대시보드 시험 버튼) ----
     def set_mode(self, mode: int) -> None:
         if mode not in p.UNO_PIN_MODES:
-            raise ValueError("모드는 1~4")
+            raise ValueError("모드는 1~3")
         self.mode = mode
         if mode not in p.UNO_RUN_MODES:
             self._stop("MODE")
@@ -65,8 +65,8 @@ class SimBelt:
         if not self.latch:
             return "NOT_LATCHED"
         if self.mode not in p.UNO_RUN_MODES:
-            self._out.append("RESET,REFUSED,mode not 1 or 2")
-            return "MODE_NOT_1_OR_2"
+            self._out.append("RESET,REFUSED,mode not 1")
+            return "MODE_NOT_1"
         self.latch, self.paused = None, False
         self._out.append("EVT,RUN")
         return "OK"
@@ -91,7 +91,7 @@ class SimBelt:
 
     def step(self, now_ms: int) -> None:
         if self._last_step is not None and self.moving():
-            self.position += (now_ms - self._last_step) * (0.5 if self.mode == 2 else 1.0)
+            self.position += (now_ms - self._last_step)
         self._last_step = now_ms
         if now_ms - self._last_state >= self.state_period_ms:
             self._last_state = now_ms

@@ -14,11 +14,16 @@ KST = timezone(timedelta(hours=9))
 
 # ---------- 운전 모드·안전 단계 (modes_and_states.md 1~3절) ----------
 class Mode(IntEnum):
-    """손 3이 라디오 `mode`로 보내는 번호 = 수신호·카드 번호. 도움 요청은 모드가 아니다(`help`)."""
+    """손 3이 라디오 `mode`로 보내는 번호 = 숫자 카드 번호. 도움 요청(카드 4)은 모드가 아니다(`help`).
+
+    2026-12-02: 저속을 없애고 1 자동, 2 일시 정지, 3 점검 잠금으로 새로 매김.
+    """
     AUTO = 1
-    SLOW = 2
-    PAUSE = 3     # 일시 정지 (모드 핀 00, 우노 잠김)
-    LOCKOUT = 4
+    PAUSE = 2     # 일시 정지 (모드 핀 00, 우노 잠김)
+    LOCKOUT = 3   # 점검 잠금 (모드 핀 11, 우노 잠김)
+
+
+HELP_CARD = 4     # 숫자 카드 4 = 도움 요청 (라디오 help = 1)
 
 
 class Danger(IntEnum):
@@ -28,7 +33,7 @@ class Danger(IntEnum):
 
 
 def effective_state(mode: Mode, danger: Danger) -> str:
-    """우선순위: 위험 정지 > 점검 잠금 > 일시 정지 > 접근 경고 > 저속 > 자동."""
+    """우선순위: 위험 정지 > 점검 잠금 > 일시 정지 > 접근 경고 > 자동."""
     if danger == Danger.STOP:
         return "STOP"
     if mode == Mode.LOCKOUT:
@@ -37,8 +42,6 @@ def effective_state(mode: Mode, danger: Danger) -> str:
         return "PAUSE"
     if danger == Danger.WARN:
         return "WARN"
-    if mode == Mode.SLOW:
-        return "SLOW"
     return "AUTO"
 
 
@@ -108,9 +111,10 @@ def parse_gateway_line(line: str) -> GatewayMsg | None:
 
 
 # ---------- 게이트웨이 → 우노 모드 핀 (protocol.md 3절) ----------
-# (P1,P0) 2비트. 카드·수신호 번호 → 핀 값. 선이 빠지면 11(점검 잠금)로 읽혀 멈춘다.
-UNO_PIN_MODES = {1: 0b01, 2: 0b10, 3: 0b00, 4: 0b11}
-UNO_RUN_MODES = (1, 2)          # 이 모드일 때만 리셋 버튼으로 재가동할 수 있다
+# (P1,P0) 2비트. 모드 번호 → 핀 값. 선이 빠지면 11(점검 잠금)로 읽혀 멈춘다.
+# 10은 쓰지 않는다 (2026-12-02 저속 없앰). 우노는 10을 받으면 정지로 본다.
+UNO_PIN_MODES = {1: 0b01, 2: 0b00, 3: 0b11}
+UNO_RUN_MODES = (1,)            # 이 모드일 때만 리셋 버튼으로 재가동할 수 있다
 
 # ---------- 우노 시리얼 (protocol.md 4절) ----------
 # 재가동 명령은 없다. 재가동은 리셋 버튼으로만 (safety_rules.md 1절).
