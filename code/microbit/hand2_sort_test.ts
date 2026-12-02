@@ -18,15 +18,16 @@
 const HAND_ID: number = 2    // 손 2 전용 (바꾸지 말 것)
 const RADIO_GROUP = 73       // ★ 게이트웨이와 같은 값
 
-// 기본(통과) = 손바닥이 앞을 보는 자세. 분기 = 거기서 손목을 튼 자세
+// 기본(통과) = 손 1은 손바닥이, 손 2는 손등이 앞을 보는 자세 (12-02). 분기 = 거기서 손목을 튼 자세
 // 트는 방향: 손 1은 왼쪽, 손 2는 오른쪽. 날개판 때문에 손 1은 손바닥이, 손 2는 손등이 벨트를 향하게
 // 달려 있어서, 날개판이 같은 쪽으로 비스듬해지려면 손 2는 반대(오른쪽)로 돌려야 한다 (12-02 실물)
 const WRIST_PALM_FRONT = 90  // ★ 손바닥이 앞을 보는 손목 각도 (통과 위치)
+const WRIST_BACK_FRONT = 180 // ★ 손등이 앞을 보는 손목 각도 (손바닥 자세에서 반 바퀴. 손 2 통과 위치)
 const WRIST_LEFT_TURN = 45   // ★ 분기할 때 트는 양 (도). 방향은 WRIST_TURN_DIR
 const WRIST_LEFT_SIGN = 1    // ★ (12-02 실물: -1이면 오른쪽으로 돌아서 왼쪽으로 바꿈) 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽으로 돌면 -1
-const WRIST_PARALLEL = WRIST_PALM_FRONT                                   // 통과
+const WRIST_PARALLEL = HAND_ID == 2 ? WRIST_BACK_FRONT : WRIST_PALM_FRONT  // 통과 (손 1 손바닥 앞, 손 2 손등 앞)
 const WRIST_TURN_DIR = HAND_ID == 2 ? -1 : 1   // 분기 때 트는 방향: 1 왼쪽(손 1), -1 오른쪽(손 2)
-const WRIST_DIVERT = WRIST_PALM_FRONT + WRIST_LEFT_SIGN * WRIST_TURN_DIR * WRIST_LEFT_TURN  // 분기 (손 1 왼쪽, 손 2 오른쪽으로 튼)
+const WRIST_DIVERT = WRIST_PARALLEL + WRIST_LEFT_SIGN * WRIST_TURN_DIR * WRIST_LEFT_TURN  // 분기 (손 1 왼쪽, 손 2 오른쪽으로 튼)
 const WRIST_MOVE_MS = 400    // 날개판 회전 시간
 
 const REST_THUMB = 50        // ★ 손가락 쉬는 자세 (고정 장치와 부딪히지 않게)
@@ -42,7 +43,7 @@ let lastSeq = -1
 let count = 0                // 받은 판정 수
 let divertCount = 0          // 분기한 수
 let calMode = false          // 각도 찾기 모드 (로고 터치로 켜고 끔)
-let calAngle = WRIST_PALM_FRONT
+let calAngle = WRIST_PARALLEL
 
 // ---------------- 시작 (라디오 수신보다 먼저) ----------------
 StartbitV2.startbit_Init()
@@ -128,7 +129,7 @@ input.onButtonPressed(Button.AB, function () {
 })
 
 // ---------------- 각도 찾기 모드 (로고 터치로 켜고 끔) ----------------
-// 손바닥이 앞을 보는 각도(→ WRIST_PALM_FRONT)와 왼쪽으로 튼 각도를 실물에서 찾을 때 쓴다.
+// 손바닥(→ WRIST_PALM_FRONT)·손등(→ WRIST_BACK_FRONT)이 앞을 보는 각도와 왼쪽으로 튼 각도를 실물에서 찾을 때 쓴다.
 // A: 5° 줄임, B: 5° 늘림, A+B: 지금 각도 다시 표시. 움직일 때마다 각도 숫자를 보여 준다.
 // 각도가 커질 때 손목이 왼쪽으로 돌면 WRIST_LEFT_SIGN = 1, 오른쪽이면 -1
 // 끄면 통과 위치(WRIST_PARALLEL)로 돌아간다.
@@ -141,7 +142,7 @@ function calStep(d: number) {
 input.onLogoEvent(TouchButtonEvent.Pressed, function () {
     calMode = !calMode
     if (calMode) {
-        calAngle = wristNow >= 0 ? wristNow : WRIST_PALM_FRONT
+        calAngle = wristNow >= 0 ? wristNow : WRIST_PARALLEL
         setColor(255, 255, 255, StartbitRGBColors.White)   // 흰색 = 각도 찾기
         basic.showString("C")
         basic.showNumber(calAngle)
