@@ -50,6 +50,10 @@ let blinkOn = false
 
 // ---------------- 시작 (라디오 수신보다 먼저) ----------------
 StartbitV2.startbit_Init()
+// 소리 끄기 (12-02): startbit_Init()이 배터리 6.8V 미만이면 2초마다 경고음을 내서 끔. 손 1·2는 원래 소리를 안 씀
+// 주의: 저전압 경고도 같이 꺼진다. 날개판이 덜 돌거나 떨리면 배터리부터 충전할 것
+music.setBuiltInSpeakerEnabled(false)
+pins.setAudioPinEnabled(false)
 radio.setGroup(RADIO_GROUP)
 radio.setTransmitPower(7)
 restFingers()
