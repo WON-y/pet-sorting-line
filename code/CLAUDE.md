@@ -17,7 +17,7 @@
 |---|---|---|
 | `microbit/hand12_sorter.ts` | 손 1, 손 2 (`HAND_ID`로 구분) | 판정에 따라 손목(6번 서보)으로 날개판 각도 변경 |
 | `microbit/hand1_sorter.ts` / `hand2_sorter.ts` | 손 1 / 손 2 | `hand12_sorter.ts`를 `HAND_ID` 고정으로 복사한 것. 동작을 고치면 세 파일을 함께 고친다 |
-| `microbit/hand12_sort_test.ts` | 손 1, 손 2 (시험용) | 손 3 없이 날개판 분류만 시험 (모드·신호 끊김 검사 없음, 실제 라인에서 쓰지 말 것) |
+| `microbit/hand12_sort_test.ts` / `hand2_sort_test.ts` | 손 1, 손 2 (시험용) / 손 2 고정 | 손 3 없이 날개판 분류만 시험 (모드·신호 끊김 검사 없음, 실제 라인에서 쓰지 말 것). 손 2 고정본은 `HAND_ID = 2` 복사본이라 함께 고친다 |
 | `microbit/hand3_signal.ts` | 손 3 (WonderCam + 초음파) | 수신호(또는 숫자 카드) → 모드 결정·전송, 접근 감지, 손가락 복창. **모드의 기준** |
 | `microbit/hand4_display.ts` | 손 4 | 무선으로 받은 모드·위험·도움 요청 표시 |
 | `microbit/diag_beep.ts` | AIHand 아무 손 (진단용) | 꽂으면 계속 삐 소리 원인 가려내기. StartbitV2의 `startbit_Init()`은 배터리 6.8V 미만이면 2초마다 988Hz 경고음을 낸다 |
