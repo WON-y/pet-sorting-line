@@ -20,6 +20,7 @@
 | `microbit/hand12_sort_test.ts` | 손 1, 손 2 (시험용) | 손 3 없이 날개판 분류만 시험 (모드·신호 끊김 검사 없음, 실제 라인에서 쓰지 말 것) |
 | `microbit/hand3_signal.ts` | 손 3 (WonderCam + 초음파) | 수신호(또는 숫자 카드) → 모드 결정·전송, 접근 감지, 손가락 복창. **모드의 기준** |
 | `microbit/hand4_display.ts` | 손 4 | 무선으로 받은 모드·위험·도움 요청 표시 |
+| `microbit/diag_beep.ts` | AIHand 아무 손 (진단용) | 꽂으면 계속 삐 소리 원인 가려내기. StartbitV2의 `startbit_Init()`은 배터리 6.8V 미만이면 2초마다 988Hz 경고음을 낸다 |
 | `microbit/gateway_bridge.ts` | 확장보드 없는 micro:bit (노트북 USB) | 노트북 판정 → 무선, 무선 모드 → 아두이노 핀 |
 | `arduino/conveyor/conveyor.ino` | (참고용) | 2026-11-26부터 우노에는 안전 기능을 합친 통합본 `safety/belt_controller/belt_controller.ino`를 올린다. 배선·모드 핀은 같다 |
 | `README.md` / `README.txt` | - | 동작 원리, 통신 규칙, 배선, 보정, 시험 순서 (두 파일은 같은 내용) |
