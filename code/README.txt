@@ -246,7 +246,9 @@
 
  [주요 설정값]
   WRIST_PALM_FRONT 기본(통과) 자세 = 손바닥이 앞을 보는 손목 각도 (기본 90)
-  WRIST_LEFT_TURN  분기할 때 손목을 왼쪽으로 트는 양 (기본 45)
+  WRIST_LEFT_TURN  분기할 때 손목을 트는 양 (기본 45)
+  WRIST_TURN_DIR   분기 때 트는 방향, 1 왼쪽 / -1 오른쪽 (손 1은 1, 손 2는 -1. HAND_ID로 자동)
+                   손 2는 날개판 때문에 손등이 벨트를 향해 달려 있어 오른쪽으로 튼다
   WRIST_LEFT_SIGN  각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1 (기본 1)
                    분기 각도 = WRIST_PALM_FRONT + SIGN x TURN
   WRIST_MOVE_MS   날개판 회전 시간 (기본 400ms, 천천히 = 안전)

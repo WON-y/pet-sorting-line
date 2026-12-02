@@ -13,12 +13,15 @@ const HAND_ID: number = 1    // ★ 손 1이면 1, 손 2면 2
 const RADIO_GROUP = 73       // ★ 손 4대 + 게이트웨이 모두 같은 값
 
 // 손목(6번 서보) = 날개판 각도
-// 기본(통과) = 손바닥이 앞을 보는 자세. 분기 = 거기서 손목을 왼쪽으로 튼 자세
+// 기본(통과) = 손바닥이 앞을 보는 자세. 분기 = 거기서 손목을 튼 자세
+// 트는 방향: 손 1은 왼쪽, 손 2는 오른쪽. 날개판 때문에 손 1은 손바닥이, 손 2는 손등이 벨트를 향하게
+// 달려 있어서, 날개판이 같은 쪽으로 비스듬해지려면 손 2는 반대(오른쪽)로 돌려야 한다 (12-02 실물)
 const WRIST_PALM_FRONT = 90  // ★ 손바닥이 앞을 보는 손목 각도 (통과 위치)
-const WRIST_LEFT_TURN = 45   // ★ 분기할 때 왼쪽으로 트는 양 (도)
+const WRIST_LEFT_TURN = 45   // ★ 분기할 때 트는 양 (도). 방향은 WRIST_TURN_DIR
 const WRIST_LEFT_SIGN = 1    // ★ (12-02 실물: -1이면 오른쪽으로 돌아서 왼쪽으로 바꿈) 각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽으로 돌면 -1
 const WRIST_PARALLEL = WRIST_PALM_FRONT                                   // 통과
-const WRIST_DIVERT = WRIST_PALM_FRONT + WRIST_LEFT_SIGN * WRIST_LEFT_TURN  // 분기 (왼쪽으로 튼)
+const WRIST_TURN_DIR = HAND_ID == 2 ? -1 : 1   // 분기 때 트는 방향: 1 왼쪽(손 1), -1 오른쪽(손 2)
+const WRIST_DIVERT = WRIST_PALM_FRONT + WRIST_LEFT_SIGN * WRIST_TURN_DIR * WRIST_LEFT_TURN  // 분기 (손 1 왼쪽, 손 2 오른쪽으로 튼)
 const WRIST_MOVE_MS = 400    // 날개판 회전 시간 (천천히 = 안전)
 
 // 손가락 쉬는 자세 (1번=엄지는 2~5번과 방향이 반대)
