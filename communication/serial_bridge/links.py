@@ -8,6 +8,22 @@ from __future__ import annotations
 
 from collections import deque
 
+MICROBIT_VID = 0x0D28   # micro:bit USB(DAPLink) 제조사 번호
+
+
+def find_microbit_port(ports=None) -> str | None:
+    """USB로 꽂힌 micro:bit가 딱 하나면 그 포트 이름(예: COM5). 없거나 여러 개면 None.
+
+    게이트웨이 포트(serial.gateway_port)를 비워 두었을 때 쓴다. 손 micro:bit를 같이 꽂아 두면
+    어느 것이 게이트웨이인지 모르므로 고르지 않는다. ports: 시험용 (list_ports.comports() 대신).
+    """
+    if ports is None:
+        from serial.tools import list_ports  # pyserial, 사용할 때만 import
+
+        ports = list_ports.comports()
+    found = [p.device for p in ports if getattr(p, "vid", None) == MICROBIT_VID]
+    return found[0] if len(found) == 1 else None
+
 
 class SerialLink:
     def __init__(self, port: str, baud: int = 115200):

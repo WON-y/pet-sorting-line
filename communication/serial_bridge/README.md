@@ -10,4 +10,4 @@
 ## 포트 찾기
 
 - 윈도우: 장치 관리자 → 포트(COM & LPT). 맥: `ls /dev/cu.usbmodem*`. 리눅스: `ls /dev/ttyACM*`
-- `.env`의 `GATEWAY_PORT`, `ARDUINO_PORT`에 적는다.
+- `.env`의 `GATEWAY_PORT`, `ARDUINO_PORT`에 적는다. 게이트웨이 포트를 비워 두면 USB에 꽂힌 micro:bit가 하나일 때 그 포트를 쓴다 (`find_microbit_port`).

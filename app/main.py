@@ -64,10 +64,16 @@ def build(cfg: dict, mock: bool, video: str | None = None, web: bool = True,
             gw = MockGateway()
             gateway = gw.link
             helpers.append(gw)
-    elif scfg.get("gateway_port"):
-        from communication.serial_bridge.links import SerialLink
+    else:
+        from communication.serial_bridge.links import SerialLink, find_microbit_port
 
-        gateway = SerialLink(scfg["gateway_port"], scfg["baud"])
+        port = scfg.get("gateway_port") or find_microbit_port()   # 비어 있으면 꽂힌 micro:bit 하나를 찾음
+        if port:
+            log.info("게이트웨이 연결: %s (판정 전송 %s)", port, "켜짐" if ctl.sorting else "꺼짐")
+            gateway = SerialLink(port, scfg["baud"])
+        elif ctl.sorting:
+            log.warning("게이트웨이 micro:bit를 찾지 못해 판정을 손에 보내지 않습니다 "
+                        "(하나만 꽂거나 .env의 GATEWAY_PORT에 포트를 적으세요)")
 
     # 영상
     if mock:
