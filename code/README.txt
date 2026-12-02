@@ -247,7 +247,7 @@
  [주요 설정값]
   WRIST_PALM_FRONT 기본(통과) 자세 = 손바닥이 앞을 보는 손목 각도 (기본 90)
   WRIST_LEFT_TURN  분기할 때 손목을 왼쪽으로 트는 양 (기본 45)
-  WRIST_LEFT_SIGN  각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1 (기본 -1)
+  WRIST_LEFT_SIGN  각도가 커질 때 손목이 왼쪽으로 돌면 1, 오른쪽이면 -1 (기본 1)
                    분기 각도 = WRIST_PALM_FRONT + SIGN x TURN
   WRIST_MOVE_MS   날개판 회전 시간 (기본 400ms, 천천히 = 안전)
   REST_THUMB / REST_FINGER  손가락 쉬는 자세 (기본 50 / 130 = 편 손).
