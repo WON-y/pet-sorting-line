@@ -53,7 +53,15 @@
 
 ## 4. 판정 클래스
 
-모델은 사진 전체를 **4클래스**로 분류한다(탐지 아님). 판정은 **웹캠이 병 도착을 감지한 그 순간, 벨트를 멈추지 않고** **1프레임**(`vision.frames`)을 찍어서 한다 (2026-11-28, `app.stop_to_judge: false`). 예전처럼 멈추고 찍으려면 `app.stop_to_judge: true`. IR 도착 센서는 나중에 보조. 판정 사진은 감지한 병 둘레를 자른 것(`vision.crop_mode: box`) 또는 판정 구역 전체(`roi`).
+모델은 사진 전체를 **4클래스**로 분류한다(탐지 아님). 판정은 **웹캠이 병 도착을 감지한 그 순간부터, 벨트를 멈추지 않고** 병이 판정 구역 안에 있는 동안 **여러 장**(`vision.frames`, 기본 3)을 찍어서 한다 (2026-11-28 `app.stop_to_judge: false`, 2026-12-03 여러 장).
+
+### 여러 장 합치기 (2026-12-03, `vision/bottle/decide.py`)
+
+- 이유: 움직이는 병을 한 장만 찍으면 흔들림(모션 블러) 때문에 신뢰도가 떨어진다 (멈춘 병은 잘 맞음).
+- 장마다 선명도(라플라시안 분산)를 재고, 가장 선명한 장의 `vision.sharp_keep`(0.5)배보다 흐린 장은 뺀다.
+- 남은 장을 `vision.vote: mean`으로 합친다: 색 모델의 P(투명), 라벨 모델의 P(라벨)을 각각 평균한 뒤 아래 '모델 구성'의 규칙으로 4클래스·신뢰도를 만든다. 신뢰도 < `conf_threshold`면 `RE`. (`vote: all`은 예전 규칙: 모든 장이 같고 모두 기준 이상)
+- 병이 구역을 벗어나면(감지가 INSIDE가 아님) 그 전까지 찍은 장으로 판정한다. 저장하는 사진은 가장 선명한 장.
+- `pet/judgment`의 `frames`는 실제 찍은 장 수, `shots`는 장별 결과, `ms`는 찍고 판정하는 데 걸린 시간. 예전처럼 멈추고 찍으려면 `app.stop_to_judge: true`. IR 도착 센서는 나중에 보조. 판정 사진은 감지한 병 둘레를 자른 것(`vision.crop_mode: box`) 또는 판정 구역 전체(`roi`).
 
 ### 모델 구성 (2026-11-26, `vision.model_mode: split`)
 
@@ -134,7 +142,7 @@ app.sorting: true 이면 판정을 '보낼 차례' 목록에 넣고, 보낼 시�
 
 ```
 IDLE ─(웹캠: 병이 판정 구역에 완전히 들어옴 → PAUSE)─┐
-     ─(IR 도착 센서: EVT,ARRIVE, 선택)──────────────┼→ SETTLE ─(app.settle_ms)→ CAPTURE ─(1프레임 판정, 사진 저장, pet/judgment)
+     ─(IR 도착 센서: EVT,ARRIVE, 선택)──────────────┼→ SETTLE ─(app.settle_ms)→ CAPTURE ─(vision.frames장 판정, 사진 저장, pet/judgment)
      ─(대시보드 '지금 촬영')────────────────────────┘
 CAPTURE ─(app.sorting: false)───────────────────────────────────→ RESUME_WAIT
         ─(app.sorting: true, 게이트웨이에 J0~J4)→ WAIT_ACK ─(ACK,순번,판정)┘

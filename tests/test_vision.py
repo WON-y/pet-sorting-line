@@ -156,3 +156,96 @@ def test_camera_reconnects_without_crashing(monkeypatch):
     for _ in range(3):
         v.grab()
     assert not v.lost and v.info()["camera"] == "ok"                  # 다시 읽히면 복구
+
+
+# ---- 여러 장 판정 (벨트를 멈추지 않고 찍을 때, vision.frames·vote·sharp_keep) ----
+from vision.bottle.decide import aggregate, mean_vote, select_sharp  # noqa: E402
+from vision.bottle.preprocess import sharpness  # noqa: E402
+
+
+def split(color, cc, label, lc):
+    """색·라벨 모델 결과 한 장 (classifier.SplitClassifier.predict_image와 같은 모양)."""
+    from vision.bottle.classifier import combine
+
+    cls, conf = combine(color, cc, label, lc)
+    return cls, conf, {"color": color, "color_conf": cc, "label": label, "label_conf": lc}
+
+
+def test_mean_vote_recovers_from_one_blurry_frame():
+    # 흐린 1장이 라벨 모델을 헷갈려도, 나머지 2장이 확실하면 평균으로 확정
+    shots = [split("clear", 0.95, "label", 0.90), split("clear", 0.93, "nolabel", 0.55),
+             split("clear", 0.96, "label", 0.88)]
+    cls, code, conf, detail = aggregate(shots)
+    assert (cls, code) == ("clear_label", "NG")
+    assert abs(detail["label_conf"] - (0.90 + 0.45 + 0.88) / 3) < 1e-3
+    assert abs(conf - min(detail["color_conf"], detail["label_conf"])) < 1e-3
+
+
+def test_mean_vote_all_rule_would_recheck():
+    # 예전 규칙(all)은 한 장만 달라도 재검사
+    shots = [split("clear", 0.95, "label", 0.90), split("clear", 0.93, "nolabel", 0.55),
+             split("clear", 0.96, "label", 0.88)]
+    assert aggregate(shots, vote="all")[1] == "RE"
+
+
+def test_mean_vote_low_confidence_is_recheck():
+    shots = [split("clear", 0.9, "label", 0.6), split("clear", 0.9, "nolabel", 0.6)]   # P(label) = 0.5
+    assert aggregate(shots)[1] == "RE"
+
+
+def test_mean_vote_color_ignores_label():
+    cls, code, _, _ = aggregate([split("color", 0.9, "label", 0.51), split("color", 0.8, "nolabel", 0.99)])
+    assert code == "CO" and cls.startswith("color_")
+
+
+def test_mean_vote_single_model():
+    cls, conf, detail = mean_vote([("clear_nolabel", 0.9, {}), ("clear_nolabel", 0.8, {}), ("clear_label", 0.7, {})])
+    assert cls == "clear_nolabel" and abs(conf - 1.7 / 3) < 1e-6 and detail == {}
+
+
+def test_aggregate_empty_and_one_frame_same_as_before():
+    assert aggregate([]) == ("", "RE", 0.0, {})
+    for cls, conf in [("clear_nolabel", 0.9), ("clear_label", 0.9), ("clear_nolabel", 0.59)]:
+        assert aggregate([(cls, conf, {})])[1] == decide([(cls, conf)])[1]
+
+
+def test_select_sharp_drops_blurry():
+    shots = [("a", 1, {})] * 3
+    assert select_sharp(shots, [100.0, 20.0, 80.0], 0.5) == [0, 2]
+    assert select_sharp(shots, [100.0, 20.0, 80.0], 0.0) == [0, 1, 2]     # 끔
+    assert select_sharp(shots, [0.0, 0.0, 0.0], 0.5) == [0, 1, 2]         # 모두 0이면 모두 남김
+
+
+def test_sharpness_blur_is_lower():
+    from PIL import ImageFilter
+
+    img = Image.new("L", (200, 200), 0)
+    for x in range(0, 200, 10):                       # 세로 줄무늬
+        img.paste(255, (x, 0, x + 5, 200))
+    assert sharpness(img) > sharpness(img.filter(ImageFilter.BoxBlur(4))) * 3
+    assert sharpness(Image.new("RGB", (2, 2))) == 0.0
+
+
+def test_runner_multi_frame_records_shots(tmp_path):
+    from app.controller import LineController
+    from app.line import LineRunner
+    from app.mock import MockVision
+    from app.sim_belt import SimBelt
+
+    belt = SimBelt()
+    vision = MockVision(belt)
+    msgs = []
+
+    class Rec:
+        def publish(self, topic, payload, retain=False):
+            msgs.append((topic, payload))
+
+    ctl = LineController(settle_ms=0)
+    r = LineRunner({"app": {}, "vision": {"frames": 3, "vote": "mean", "sharp_keep": 0.5}},
+                   vision, belt, ctl, Rec(), capture_dir=tmp_path)
+    r.execute(ctl.on_manual(0))
+    r.execute(ctl.tick(0))
+    j = [m for t, m in msgs if t == "pet/judgment"][0]
+    assert 1 <= j["frames"] <= 3 and len(j["shots"]) == j["frames"]
+    assert all({"cls", "conf", "sharp", "used"} <= set(s) for s in j["shots"])
+    assert any(s["used"] for s in j["shots"]) and "img" in j and "ms" in j

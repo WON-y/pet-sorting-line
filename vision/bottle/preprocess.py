@@ -23,6 +23,24 @@ def letterbox(img: Image.Image, size: int = 224, color: tuple[int, int, int] = (
     return canvas
 
 
+def sharpness(img: Image.Image, size: int = 224) -> float:
+    """선명도 = 회색 사진의 라플라시안 분산. 흔들려 흐린 사진일수록 작다.
+
+    사진 크기에 따라 값이 달라지지 않게 긴 변을 `size`로 줄여서 잰다. 판정에 쓰는 사진은 바꾸지 않는다.
+    """
+    import numpy as np
+
+    g = img.convert("L")
+    scale = size / max(g.size)
+    if scale < 1:
+        g = g.resize((max(3, round(g.width * scale)), max(3, round(g.height * scale))), Image.BILINEAR)
+    a = np.asarray(g, dtype=np.float32)
+    if a.shape[0] < 3 or a.shape[1] < 3:
+        return 0.0
+    lap = a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:] - 4 * a[1:-1, 1:-1]
+    return float(lap.var())
+
+
 def prepare(img: Image.Image, roi=None, size: int = 224, color=(114, 114, 114)) -> Image.Image:
     return letterbox(crop_roi(img, roi), size, tuple(color))
 

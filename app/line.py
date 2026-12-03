@@ -14,7 +14,8 @@ from pathlib import Path
 
 from app.controller import LineController
 from common import protocol as p
-from vision.bottle.decide import decide
+from vision.bottle.decide import aggregate
+from vision.bottle.preprocess import sharpness
 
 log = logging.getLogger("app.line")
 
@@ -44,7 +45,8 @@ class LineRunner:
         acfg, vcfg = cfg.get("app", {}), cfg.get("vision", {})
         self.state_publish_ms = acfg.get("state_publish_ms", 1000)
         self.preview_ms = cfg.get("dashboard", {}).get("preview_ms", 200)
-        self.frames, self.conf_threshold = vcfg.get("frames", 1), vcfg.get("conf_threshold", 0.6)
+        self.frames, self.conf_threshold = max(1, int(vcfg.get("frames", 1))), vcfg.get("conf_threshold", 0.6)
+        self.vote, self.sharp_keep = vcfg.get("vote", "mean"), float(vcfg.get("sharp_keep", 0.0))
         self.is_sim = getattr(belt, "is_sim", False)
         self.last_judgment: dict | None = None
         self.last_error: str | None = None
@@ -92,28 +94,44 @@ class LineRunner:
                 self._capture(act[1])
 
     def _capture(self, bottle_id: int) -> None:
-        preds: list[tuple[str, float]] = []
-        full = bottle = None
-        detail: dict = {}
+        """병이 판정 구역 안에 있는 동안 `vision.frames`장을 찍어 합쳐서 판정 (decide.aggregate).
+
+        두 번째 장부터는 새 프레임을 읽고, 병이 구역을 벗어나면(INSIDE가 아님) 거기서 멈춘다.
+        저장하는 사진은 가장 선명한 장.
+        """
+        results: list = []
+        shots: list = []                      # (전체 사진, 병 사진)
+        sharp: list[float] = []
+        t0 = time.monotonic()
         try:
             for i in range(self.frames):
-                if i:
-                    self.vision.grab(False)
+                if i and self.vision.grab(False).status != "INSIDE":
+                    break
                 full, bottle, _box = self.vision.capture()
-                cls, conf, detail = self.vision.classify(bottle)
-                preds.append((cls, conf))
+                shots.append((full, bottle))          # 판정이 실패해도 사진은 남긴다 (재학습용)
+                sharp.append(sharpness(bottle))
+                results.append(self.vision.classify(bottle))
             self.last_error = None
         except Exception as e:   # 모델·카메라 문제가 있어도 라인은 재검사로 넘어간다
             log.exception("판정 실패")
             self.last_error = f"판정 실패: {e}"
-        cls, code = decide(preds, self.frames, self.conf_threshold)
-        conf = min((c for _, c in preds), default=0.0)
-        extra = self._save(bottle_id, full, bottle) if full is not None else {}
+        cls, code, conf, detail = aggregate(results, sharp[:len(results)], self.conf_threshold, self.vote,
+                                            self.sharp_keep)
+        extra: dict = {}
+        if shots:
+            best = max(range(len(shots)), key=lambda i: sharp[i])
+            extra = self._save(bottle_id, *shots[best])
         if detail:
-            extra["detail"] = detail          # 색·라벨 모델 각각의 결과 (마지막 프레임)
+            used = detail.pop("used", [])
+            if detail:
+                extra["detail"] = detail      # 색·라벨 모델 각각의 결과 (합친 값)
+            # 장별 기록 (수치화용): 클래스, 신뢰도, 선명도, 판정에 썼는지
+            extra["shots"] = [{"cls": c, "conf": round(f, 3), "sharp": round(sharp[i], 1), "used": i in used}
+                              for i, (c, f, _) in enumerate(results)]
+            extra["ms"] = round((time.monotonic() - t0) * 1000)
         self.last_judgment = {"id": bottle_id, "cls": cls, "code": code, "conf": round(conf, 3),
                               "ts": p.now_iso(), "trigger": self.ctl.trigger} | extra
-        self.execute(self.ctl.on_decision(cls, code, conf, len(preds), now_ms(), extra))
+        self.execute(self.ctl.on_decision(cls, code, conf, len(results), now_ms(), extra))
 
     def _save(self, bottle_id: int, full, bottle) -> dict:
         """재학습용 사진 저장 (data_and_logging.md 3절 파일 이름 규칙: 출처 W = 벨트 웹캠)."""

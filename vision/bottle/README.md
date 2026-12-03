@@ -39,7 +39,8 @@
 - 노출 값을 바꾸면 "빈 벨트 기준 저장"을 다시 누른다.
 - 감지는 카메라가 **고정**돼 있어야 한다. 손으로 든 휴대폰 영상은 화면 전체가 움직여 계속 "가장자리에 걸침"이 된다.
 
-- 벨트가 움직이는 채로 찍는다 (`app.stop_to_judge: false`). 사진이 흐리면 조명을 밝게 하거나(웹캠 노출 시간이 짧아짐) `vision.frames`를 3으로 올려 여러 장으로 판정한다. 예전처럼 멈추고 찍으려면 `app.stop_to_judge: true`.
+- 벨트가 움직이는 채로 찍는다 (`app.stop_to_judge: false`). 병이 구역 안에 있는 동안 `vision.frames`(3)장을 찍고, 흐린 장을 빼고(`sharp_keep`), 확률을 평균해(`vote: mean`) 판정한다 (2026-12-03, `decide.aggregate`). 그래도 흐리면 조명을 밝게 하고 노출을 줄인다(웹캠 노출 시간이 짧아짐). 예전처럼 멈추고 찍으려면 `app.stop_to_judge: true`, 한 장 판정은 `frames: 1`.
+- 비교 측정: 같은 병 묶음을 `frames: 1` / `frames: 3, vote: all` / `frames: 3, vote: mean`으로 흘려 정확도·재검사율을 `docs/tests/kpi_log.md`에 적는다. 장별 결과는 `pet/judgment`의 `shots`에 남는다.
 - 4클래스와 2단계 분기(손 1: 유색 → 기타, 손 2: 투명·라벨 → 부적합)는 `docs/spec/modes_and_states.md` 4절.
 - 병마다 4클래스 이름·판정 코드·신뢰도·시각을 `pet/judgment`로 대시보드에 기록한다.
 
@@ -47,9 +48,9 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `preprocess.py` | `crop_roi`, `letterbox`, `prepare` — **학습과 판정이 같이 쓰는 전처리** |
+| `preprocess.py` | `crop_roi`, `letterbox`, `prepare` — **학습과 판정이 같이 쓰는 전처리**. `sharpness`(선명도, 판정 사진은 안 바꿈) |
 | `classifier.py` | `SplitClassifier`(색 + 라벨 모델), `BottleClassifier`(4클래스 하나), `load_classifier`, `combine` (ultralytics는 사용할 때만 import) |
-| `decide.py` | 신뢰도 기준 판정 규칙 → (클래스, 판정 코드). 기본 1프레임 |
+| `decide.py` | 여러 장 합치기(`aggregate`: 흐린 장 빼기 + 확률 평균)와 신뢰도 기준 → (클래스, 판정 코드) |
 | `camera.py` | OpenCV 웹캠 읽기 (RGB) |
 | `detect.py` | 웹캠 병 도착 감지 (`ArrivalDetector`, 하드웨어 없이 시험하는 `StreakCounter`). 빈 벨트 기준: 벨트가 돌 때 여러 장 → 자리별 허용치 (`start_learning`), 멈춰 있을 때 1장 (`set_baseline`) |
 | `pipeline.py` | `CameraVision` — 웹캠·녹화 영상 → 감지 → 촬영 → 판정 → 대시보드 미리보기 (app이 사용) |

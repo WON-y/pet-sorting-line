@@ -123,7 +123,7 @@
 
 | 토픽 | 언제 | payload 예 |
 | --- | --- | --- |
-| `pet/judgment` | 병 판정 확정 | `{"ts":"2026-11-20T14:03:05+09:00","src":"app","id":12,"cls":"clear_label","code":"NG","conf":0.93,"frames":1,"trigger":"CAM","img":"20261120/W_20261120-140305_012_crop.jpg","full":"20261120/W_20261120-140305_012_full.jpg"}` (trigger: `CAM` 웹캠 / `IR` 도착 센서 / `MANUAL` 대시보드, img·full: 사진 폴더 기준 경로, detail: 두 모델 각각의 결과 `{"color":"clear","color_conf":0.98,"label":"label","label_conf":0.93}`, 4클래스 모델 하나일 때는 없음) |
+| `pet/judgment` | 병 판정 확정 | `{"ts":"2026-11-20T14:03:05+09:00","src":"app","id":12,"cls":"clear_label","code":"NG","conf":0.93,"frames":1,"trigger":"CAM","img":"20261120/W_20261120-140305_012_crop.jpg","full":"20261120/W_20261120-140305_012_full.jpg"}` (trigger: `CAM` 웹캠 / `IR` 도착 센서 / `MANUAL` 대시보드, img·full: 사진 폴더 기준 경로, detail: 두 모델 각각의 결과 `{"color":"clear","color_conf":0.98,"label":"label","label_conf":0.93}`, 4클래스 모델 하나일 때는 없음. 여러 장이면 합친 값. frames: 실제 찍은 장 수, shots: 장별 결과 `[{"cls":"clear_label","conf":0.91,"sharp":412.5,"used":true}, ...]`, ms: 찍고 판정하는 데 걸린 시간 — 2026-12-03 추가) |
 | `pet/sort` | 판정을 손에 보냄 (`app.sorting: true`) 또는 병 처리 중단 | `{"ts":...,"id":12,"hand":2,"result":"SENT","seq":57,"late":false}` (result: `SENT` 게이트웨이가 라디오로 보냄, `ABORTED` 정지·잠금으로 중단. hand: 분기하는 손, `OK`면 null. late: 벨트를 멈추지 않을 때 보낼 시각을 넘김 → 이 병은 잘못 갔을 수 있음) |
 | `pet/mode` | 운전 모드 변경 | `{"ts":...,"mode":2,"by":"hand3"}` (mode 1~3, by: `hand3` 손 3 수신호·카드 (게이트웨이 `MODE,n`) / `gesture` 노트북 손짓, 예정) |
 | `pet/safety` | 경고·정지·재가동 | `{"ts":...,"level":2,"event":"STOP","cause":"IR"}` (event: `WARN` 접근 경고, `STOP` 정지, `RUN` 재가동, `CLEAR` 경고 해제, `HELP`·`HELP_END` 도움 요청 켜짐·꺼짐, `ERROR` 오류. ERROR cause: `NO_ACK` 게이트웨이 응답 없음, `LINK_LOST` 손 3 신호 끊김, `TOO_CLOSE` 병 간격이 좁아 뒷 병 판정을 제때 보낼 수 없음) |

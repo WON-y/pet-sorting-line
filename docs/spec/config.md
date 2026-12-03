@@ -25,7 +25,9 @@
 | `vision.weights` | training/weights/best.pt | vision/bottle, webtest | 예전 4클래스 모델 (`single`일 때, 웹 테스트) |
 | `vision.roi` | null | vision/bottle, training | 판정 구역 [x1,y1,x2,y2] |
 | `vision.letterbox_color` | [114,114,114] | vision/bottle, training | 학습 전처리와 같아야 함 |
-| `vision.frames` | 1 | vision/bottle | 판정 프레임 수 (벨트 정지 후 1프레임) |
+| `vision.frames` | 3 | vision/bottle | 병이 판정 구역 안에 있는 동안 찍어 합치는 장 수 (2026-12-03, 예전 1) |
+| `vision.vote` | mean | vision/bottle | 장을 합치는 방법. `mean` 확률 평균 / `all` 모두 같아야 확정 (예전) |
+| `vision.sharp_keep` | 0.5 | vision/bottle | 가장 선명한 장 대비 이 비율보다 흐린 장은 뺌. 0이면 안 뺌 |
 | `vision.conf_threshold` | 0.6 | vision/bottle | 재검사 기준 |
 | `vision.camera_size` | [1920, 1080] | vision/bottle | 웹캠 해상도 요청 |
 | `vision.lock_exposure` | true | vision/bottle | 웹캠 자동 노출 끄기. 지원 안 하면 경고만 |
