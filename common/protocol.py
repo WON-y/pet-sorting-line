@@ -23,7 +23,7 @@ class Mode(IntEnum):
     LOCKOUT = 3   # 점검 잠금 (모드 핀 11, 우노 잠김)
 
 
-HELP_CARD = 4     # 숫자 카드 4 = 도움 요청 (라디오 help = 1)
+HELP_CARD = 4     # 예전 숫자 카드 4 = 도움 요청 (2026-12-03 없앰). 모드가 아님을 시험에서 확인하려고 남김
 
 
 class Danger(IntEnum):
@@ -64,7 +64,8 @@ JDG_TO_CODE = {v: k for k, v in CODE_TO_JDG.items()}
 
 # ---------- 라디오 (protocol.md 1절) ----------
 # micro:bit radio.sendValue(이름, 숫자). 노트북은 라디오를 직접 쓰지 않고 게이트웨이 시리얼로만 본다.
-RADIO_NAMES = ("mode", "help", "dng", "jdg")
+# 2026-12-03: help(도움 요청) 없앰, auth(손 4 관리자 얼굴 확인 → 손 3 점검 잠금 해제) 추가. dng는 0/2만
+RADIO_NAMES = ("mode", "dng", "jdg", "auth")
 
 
 def jdg_value(seq: int, code: str) -> int:

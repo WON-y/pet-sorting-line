@@ -3,17 +3,27 @@
 //  - 라인에서 떨어진 관리자 쪽에서, 라디오로 받은 모드·위험 상태를
 //    손가락, LED, 소리로 보여 준다. 센서 입력 없음.
 //  - 2026-12-02: 모드 1 자동, 2 일시 정지, 3 점검 잠금 (저속 없앰)
-//  - 도움 요청(카드 4)이면 이 손만 파랑 + 호출음 + 손가락 흔들기
+//  - 2026-12-03: 도움 요청·접근 경고 표시를 없애고(안전 기능 정리), 관리자 얼굴 확인을 추가.
+//    점검 잠금(3) 중 WonderCam이 관리자 얼굴(학습 ID ADMIN_FACE_ID)을 FACE_NEED프레임 연속으로 보면
+//    라디오 "auth"=1을 보낸다. 손 3이 이것을 받은 뒤 10초 안에 OK 사인 2초를 보면 일시 정지(2)로 푼다.
+//    얼굴 사진은 WonderCam 본체에만 학습해 두고 노트북·깃허브에 남기지 않는다.
 //  필요한 확장: https://github.com/Hiwonder/StartbitV2
+//              https://github.com/Hiwonder/WonderCam (FACE_ON = true일 때)
 // =====================================================================
 
 // ---------------- 설정 (★ 표시는 실물에 맞춰 꼭 확인) ----------------
 const RADIO_GROUP = 73       // ★ 손 4대 + 게이트웨이 모두 같은 값
 const LINK_TIMEOUT_MS = 2000 // 신호 손(3) 신호가 이 시간 끊기면 "?" 표시
 
+// 관리자 얼굴 확인 (점검 잠금 해제용)
+// ★ WonderCam을 손 4에 연결하지 않았으면 false (true인데 카메라가 없으면 "E"를 띄우고 멈춘다)
+const FACE_ON = true
+const ADMIN_FACE_ID = 1      // ★ WonderCam 본체 얼굴 인식에서 관리자를 학습한 번호
+const FACE_NEED = 8          // ★ 연속 n프레임(약 0.8초) 보여야 확인 (지나가는 얼굴 오인 방지)
+const FACE_PERIOD = 100      // 얼굴 읽기 간격 ms
+
 const WRIST_CENTER = 90
 const WRIST_LOCK = 170       // ★ 점검 잠금 표시용 손목 각도 (손 3과 같게)
-const WAVE = 30
 const OPEN_THUMB = 50
 const CLOSE_THUMB = 130
 const OPEN_FINGER = 130
@@ -21,18 +31,20 @@ const CLOSE_FINGER = 50
 
 // ---------------- 상태 ----------------
 let mode = 2
-let help = false
-let danger = 0
+let danger = 0               // 0 정상, 2 정지 거리 (손 3이 보냄)
 let linkOk = false
 let lastLinkMs = 0
 let posedKey = -1
-let waveLeft = false
-let wiggleStep = 0
 let blinkOn = false
-let lastCallMs = 0
+let faceN = 0                // 관리자 얼굴이 연속으로 보인 프레임 수
+let faceOk = false           // 지금 관리자 얼굴을 확인한 상태 (auth를 보내는 중)
 
 // ---------------- 시작 (라디오 수신보다 먼저) ----------------
 StartbitV2.startbit_Init()
+if (FACE_ON) {
+    wondercam.wondercam_init(wondercam.DEV_ADDR.x32)   // 카메라가 없으면 "E"를 띄우며 기다림
+    wondercam.ChangeFunc(wondercam.Functions.FaceDetect)
+}
 radio.setGroup(RADIO_GROUP)
 updateLed()
 basic.showString("?")
@@ -72,7 +84,7 @@ function ledOff() {
 
 function updateLed() {
     if (!linkOk) setColor(80, 0, 80, StartbitRGBColors.Violet)
-    else if (help) setColor(0, 0, 255, StartbitRGBColors.Blue)
+    else if (faceOk) setColor(0, 0, 255, StartbitRGBColors.Blue)     // 관리자 확인됨 (손 3에서 OK 2초)
     else if (mode == 1) setColor(0, 255, 0, StartbitRGBColors.Green)
     else setColor(255, 0, 0, StartbitRGBColors.Red)
 }
@@ -85,9 +97,8 @@ function beep(freq: number, ms: number) {
 
 function showState() {
     if (!linkOk) basic.showString("?")
-    else if (help) basic.showString("H")
     else if (danger == 2) basic.showIcon(IconNames.No)
-    else if (danger == 1) basic.showString("!")
+    else if (faceOk) basic.showIcon(IconNames.Yes)
     else basic.showNumber(mode)
 }
 
@@ -98,13 +109,11 @@ radio.onReceivedValue(function (name: string, value: number) {
         lastLinkMs = control.millis()
         if (!linkOk) { linkOk = true; changed = true }
         if (value >= 1 && value <= 3 && value != mode) { mode = value; changed = true }
-    } else if (name == "help") {
-        let h = value == 1
-        if (h != help) { help = h; changed = true }
     } else if (name == "dng") {
-        if (value != danger) {
-            if (value == 2) beep(1200, 600)       // 정지 거리 진입 경고
-            danger = value
+        let d = value == 2 ? 2 : 0                // 1(주의)은 2026-12-03 없앰. 혹시 오면 정상으로 본다
+        if (d != danger) {
+            if (d == 2) beep(1200, 600)           // 정지 거리 진입 경고
+            danger = d
             changed = true
         }
     }
@@ -122,7 +131,7 @@ basic.forever(function () {
         showState()
         beep(330, 400)
     }
-    if (linkOk && !help && mode == 3) {
+    if (linkOk && !faceOk && mode == 3) {
         blinkOn = !blinkOn
         if (blinkOn) setColor(255, 0, 0, StartbitRGBColors.Red)
         else ledOff()
@@ -132,44 +141,37 @@ basic.forever(function () {
 
 // ---------------- 손 동작 루프 (서보는 이 루프만 움직임) ----------------
 basic.forever(function () {
-    if (linkOk && help) {
-        // 도움 요청: 손가락을 하나씩 굽혔다 펴며 흔들기 + 2초마다 호출음
-        if (posedKey != 200) {
-            fingers(true, true, true, true, true, 300)
-            servo(6, WRIST_CENTER, 300)
-            posedKey = 200
-        }
-        let f = wiggleStep % 5 + 1
-        let bent = Math.idiv(wiggleStep, 5) % 2 == 0
-        if (f == 1) servo(1, bent ? CLOSE_THUMB : OPEN_THUMB, 150)
-        else servo(f, bent ? CLOSE_FINGER : OPEN_FINGER, 150)
-        wiggleStep = (wiggleStep + 1) % 10
-        if (control.millis() - lastCallMs > 2000) {
-            lastCallMs = control.millis()
-            beep(988, 200)
-            control.inBackground(function () {
-                basic.pause(250)
-                music.playTone(784, 300)
-            })
-        }
-        basic.pause(180)
-    } else if (linkOk && danger == 1) {
-        // 주의: "멈춰" 손짓
-        if (posedKey != 100) {
-            fingers(true, true, true, true, true, 300)
-            posedKey = 100
-        }
-        waveLeft = !waveLeft
-        servo(6, WRIST_CENTER + (waveLeft ? -WAVE : WAVE), 350)
-        beep(880, 100)
-        basic.pause(400)
-    } else {
-        // 평소: 모드 자세 (신호 끊김이면 주먹)
-        let key = linkOk ? mode : 2
-        if (posedKey != key) {
-            poseForMode(key)
-            posedKey = key
-        }
-        basic.pause(100)
+    // 모드 자세 (신호 끊김이면 주먹)
+    let key = linkOk ? mode : 2
+    if (posedKey != key) {
+        poseForMode(key)
+        posedKey = key
     }
+    basic.pause(100)
+})
+
+// ---------------- 관리자 얼굴 확인 루프 (점검 잠금 중에만) ----------------
+// 얼굴을 확인하는 동안 0.3초마다 auth=1을 보낸다. 손 3은 마지막으로 받은 때부터 10초 동안 OK 2초를 받는다.
+// 이 손은 모드를 바꾸지 않는다. 모드의 기준은 계속 손 3이다.
+let lastAuthMs = 0
+basic.forever(function () {
+    if (!FACE_ON) { basic.pause(500); return }
+    let seen = false
+    if (linkOk && mode == 3) {
+        wondercam.UpdateResult()
+        seen = wondercam.IsDetectedFace(ADMIN_FACE_ID)
+    }
+    faceN = seen ? faceN + 1 : 0
+    let ok = faceN >= FACE_NEED
+    if (ok != faceOk) {
+        faceOk = ok
+        if (faceOk) beep(1047, 120)
+        updateLed()
+        showState()
+    }
+    if (faceOk && control.millis() - lastAuthMs >= 300) {
+        lastAuthMs = control.millis()
+        radio.sendValue("auth", 1)
+    }
+    basic.pause(FACE_PERIOD)
 })

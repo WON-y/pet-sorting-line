@@ -87,3 +87,8 @@ def test_uno_mode_pins_fail_safe():
     assert 0b10 not in p.UNO_PIN_MODES.values()     # 저속 핀 값은 쓰지 않음 (우노는 정지로 봄)
     assert p.UNO_RUN_MODES == (1,)
     assert set(p.STOP_CAUSES) >= {"POWERON", "HB", "MODE", "HOLD"}
+
+
+def test_radio_names_2026_12_03():
+    # 도움 요청(help) 없앰, 손 4 관리자 얼굴 확인(auth) 추가 (protocol.md 1절)
+    assert "auth" in p.RADIO_NAMES and "help" not in p.RADIO_NAMES
