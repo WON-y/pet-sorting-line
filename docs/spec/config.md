@@ -5,7 +5,7 @@
 - 실험 중 바꾸는 숫자(거리, 기준값, 좌표, 포트)는 코드에 직접 쓰지 않고 `config/settings.yaml`에 둔다.
 - 컴퓨터마다 다른 값(시리얼 포트 이름, 비밀 값)은 `.env`에 둔다. `.env`는 깃허브에 올리지 않고 `.env.example`만 올린다.
 - 파이썬은 `common/config.py`의 `load_settings()`로 읽는다. 환경 변수가 있으면 yaml 값보다 우선한다.
-- micro:bit·아두이노 펌웨어는 yaml을 읽지 못한다. **같은 값을 펌웨어 상단 상수로 적고**, 바꿀 때 양쪽을 함께 고친다. 상수 옆에 `// settings.yaml: safety.warn_distance_cm` 처럼 출처를 주석으로 단다.
+- micro:bit·아두이노 펌웨어는 yaml을 읽지 못한다. **같은 값을 펌웨어 상단 상수로 적고**, 바꿀 때 양쪽을 함께 고친다. 상수 옆에 `// settings.yaml: safety.stop_distance_cm` 처럼 출처를 주석으로 단다.
 
 ## 키 목록
 
@@ -59,7 +59,7 @@
 | `webtest.interval_ms` | 500 | vision/webtest | 자동 인식 간격 |
 | `webtest.fallback_model` | yolo11n-cls.pt | vision/webtest | 학습 가중치가 없을 때 쓰는 기본 분류 모델 |
 | `gesture.*` | | vision/gesture | 손짓 인식 |
-| `safety.warn_distance_cm` | 40 | 손 3 | 접근 경고 거리 |
+| ~~`safety.warn_distance_cm`~~ | (40) | (없음) | 2026-12-03 없앰. 접근 경고를 없애 손 3 `WARN_MM`도 지웠고 파이썬에서도 읽지 않는다. yaml에는 주석으로만 남김 |
 | `safety.stop_distance_cm` | 20 | 손 3 | 위험 정지 거리 |
 | `safety.heartbeat_period_ms` | 200 | 손 3 | |
 | `safety.heartbeat_timeout_ms` | 600 | 우노 | 게이트웨이가 0.1초마다 토글 |

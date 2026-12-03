@@ -17,3 +17,5 @@
 | 손 3 | `code/microbit/hand3_signal.ts` | `990636020005282070eef54dd6603d0e000000006e052820` | `70eef54d` | 2026-11-29 · COM11 |
 | 손 2 | `code/microbit/hand12_sorter.ts` (`HAND_ID = 2`) | | | |
 | 손 4 | `code/microbit/hand4_display.ts` | | | |
+
+- 손 4에는 2026-12-03부터 WonderCam을 단다 (얼굴 인식, 점검 잠금 해제용 관리자 확인). 손 3과 같은 I2C 연결(확장보드 I2C 포트, 주소 `0x32`). 카메라 없이 쓰려면 코드의 `FACE_ON = false`.

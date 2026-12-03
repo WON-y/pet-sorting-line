@@ -56,5 +56,21 @@ def test_sessions_split_on_boot():
     assert "초음파 정지 거리" in hand3_log.report(rows)
 
 
+def test_face_unlock_and_noauth():
+    # 2026-12-03: 점검 잠금 해제 = 손 4 관리자 얼굴(auth) + OK 2초 → 일시 정지 (why face)
+    face = SAMPLE + (
+        b"\n0.4,H3,F,boot,-1,-1,0,0,0,2,0,\n"
+        b"1.0,H3,F,mode,-1,-1,0,0,600,3,0,cam3\n"
+        b"3.0,H3,F,rej,-1,-1,0,0,600,3,0,noauth\n"
+        b"5.0,H3,F,auth,-1,-1,0,0,600,3,0,face\n"
+        b"5.5,H3,F,up,-1,-1,0,0,600,3,0,unlock\n"
+        b"7.5,H3,F,mode,-1,-1,0,0,600,2,0,face\n"
+    )
+    text = hand3_log.report(hand3_log.parse(face))
+    assert "관리자 얼굴 + OK 2초 잠금 해제" in text
+    assert "관리자 얼굴 확인 없이 잠금 해제 시도" in text
+    assert "얼굴 확인 받음 1번" in text
+
+
 def test_empty_input():
     assert "H3 기록이 없습니다" in hand3_log.report(hand3_log.parse(b"nothing"))

@@ -21,21 +21,28 @@ COLS = ["time", "test", "src", "ev", "raw", "id", "conf", "n", "mm", "mode", "dn
 
 # 수신호 모드(F)의 WonderCam 특징 학습 ID 이름 (hand3_signal.ts 머리 주석과 같게)
 # 2026-12-02부터 모드 번호가 1 자동, 2 일시 정지, 3 점검 잠금 (저속 없앰). 그 전 기록은 예전 번호다.
-# raw(학습 ID)는 그대로, id(번호)는 1·2·3 모드, 4 도움 요청 카드.
+# raw(학습 ID)는 그대로, id(번호)는 1·2·3 모드 (4 도움 요청 카드는 2026-12-03 없앰. 그 전 기록에만 있음).
 # 2026-12-02 학습 ID를 모드 번호와 같게 다시 매김 (그 전 기록은 1 OK, 2 엄지 척, 3 주먹, 4 손바닥, 5 빈 배경).
 SIGN = {0: "없음", 1: "OK", 2: "주먹", 3: "손바닥", 4: "빈 배경", 5: "사람만", 6: "사람만"}
 MODE = {1: "자동", 2: "일시 정지", 3: "점검 잠금"}
 WHY = {
     "sonar": "초음파 정지 거리",
     "btnA": "A 버튼",
-    "btnAB": "A+B 잠금 해제",
+    "btnAB": "A+B 비상용 잠금 해제",
+    "face": "관리자 얼굴 + OK 2초 잠금 해제",
     "up1": "OK 2초 유지 + 예고",
     "cam2": "카메라가 주먹으로 읽음",
     "cam3": "카메라가 손바닥으로 읽음",
     "card2": "카드 2",
     "card3": "카드 3",
 }
-REJ = {"lock": "잠금 중이라 거절", "near": "사람 접근으로 출발 금지", "cancel": "예고 취소"}
+REJ = {
+    "lock": "잠금 중이라 거절",
+    "noauth": "관리자 얼굴 확인 없이 잠금 해제 시도",
+    "near": "정지 거리에 사람이 있어 출발·해제 금지",
+    "cancel": "예고 취소",
+}
+# ev "auth" = 손 4의 관리자 얼굴 확인을 처음 받음 (why "face", 2026-12-03). 예전 기록의 ev "help"(도움 요청)는 없앰
 LOOKBACK_S = 1.5  # 모드가 바뀌기 전 몇 초 동안 카메라가 읽은 값을 보여 줄지
 
 
@@ -146,7 +153,7 @@ def report(rows: list[dict]) -> str:
     # 5. 초음파
     dng = [r for r in rows if r["ev"] == "dng"]
     if dng:
-        out.append("\n[5] 초음파 접근 단계 변화 (0 정상, 1 경고 40cm, 2 정지 20cm)")
+        out.append("\n[5] 초음파 위험 단계 변화 (0 정상, 2 정지 20cm. 1 경고 40cm는 2026-12-03 없앰)")
         for r in dng:
             out.append(f"  {r['session']} | {r['time']:.1f}s | 단계 {r['dng']} | {r['why'].removeprefix('mm')}mm")
 
@@ -167,6 +174,12 @@ def report(rows: list[dict]) -> str:
         hints.append(
             "카메라가 손바닥으로 읽어 잠겼습니다. "
             "손을 뺄 때·빈 화면이 '손바닥'으로 읽히면 그 장면을 ID 4(빈 배경)·5·6(사람만)으로 학습하세요."
+        )
+    if any(r["why"] == "noauth" for r in rej):
+        auths = sum(1 for r in rows if r["ev"] == "auth")
+        hints.append(
+            f"점검 잠금 중 얼굴 확인 없이 OK를 보였습니다 (얼굴 확인 받음 {auths}번). "
+            "손 4 카메라에 관리자 얼굴을 먼저 보이고, 확인(✓) 뒤 10초 안에 OK를 2초 보이세요."
         )
     if any(r["why"].startswith("pct") for r in rej):
         hints.append("2초 유지 중 같은 수신호 비율이 80%에 못 미쳤습니다. [4]에서 다른 값이 얼마나 섞이는지 보세요.")

@@ -74,7 +74,7 @@ gesture:
   confirm_frames: 10        # 같은 손짓이 연속으로 보여야 확정
 
 safety:                     # 우노·손 3 펌웨어에도 같은 값을 넣는다 (자동 동기화 아님)
-  warn_distance_cm: 40
+  # warn_distance_cm: 40   # 2026-12-03 없앰 (접근 경고 없앰). 읽는 코드 없음
   stop_distance_cm: 20
   heartbeat_period_ms: 200
   heartbeat_timeout_ms: 600 # 우노 하트비트 끊김 판정 (게이트웨이가 0.1초마다 토글)
