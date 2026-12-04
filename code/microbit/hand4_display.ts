@@ -23,7 +23,6 @@ const FACE_NEED = 8          // ★ 연속 n프레임(약 0.8초) 보여야 확�
 const FACE_PERIOD = 100      // 얼굴 읽기 간격 ms
 
 const WRIST_CENTER = 90
-const WRIST_LOCK = 170       // ★ 점검 잠금 표시용 손목 각도 (손 3과 같게)
 const OPEN_THUMB = 50
 const CLOSE_THUMB = 130
 const OPEN_FINGER = 130
@@ -67,7 +66,7 @@ function poseForMode(m: number) {
     if (m == 1) fingers(false, false, true, true, true, 400)        // OK 사인 (엄지·검지 접고 3·4·5 폄)
     else if (m == 3) fingers(true, true, true, true, true, 400)     // 손바닥 활짝 (점검 잠금)
     else fingers(false, false, false, false, false, 400)            // 주먹 (2 일시 정지, 신호 끊김)
-    servo(6, m == 3 ? WRIST_LOCK : WRIST_CENTER, 500)
+    servo(6, WRIST_CENTER, 500)  // 손목은 모든 모드에서 가운데 (2026-12-05 점검 잠금 손목 돌림 없앰, 손 3과 같게)
 }
 
 // ---------------- LED·소리 ----------------
