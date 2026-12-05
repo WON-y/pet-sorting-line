@@ -19,7 +19,7 @@
 | `microbit/hand1_sorter.ts` / `hand2_sorter.ts` | 손 1 / 손 2 | `hand12_sorter.ts`를 `HAND_ID` 고정으로 복사한 것. 동작을 고치면 세 파일을 함께 고친다 |
 | `microbit/hand12_sort_test.ts` / `hand2_sort_test.ts` | 손 1, 손 2 (시험용) / 손 2 고정 | 손 3 없이 날개판 분류만 시험 (모드·신호 끊김 검사 없음, 실제 라인에서 쓰지 말 것). 손 2 고정본은 `HAND_ID = 2` 복사본이라 함께 고친다 |
 | `microbit/hand3_signal.ts` | 손 3 (WonderCam + 초음파) | 수신호(또는 숫자 카드) → 모드 결정·전송, 정지 거리 감지, 손가락 복창, 점검 잠금 해제(얼굴 확인 → 일시 정지), 게이트웨이 `lock` → 점검 잠금. **모드의 기준** |
-| `microbit/hand4_display.ts` | 손 4 (WonderCam 얼굴 인식) | 무선으로 받은 모드·위험 표시, 점검 잠금 중 관리자 얼굴 확인 → 무선 `auth` (2026-12-03) |
+| `microbit/hand4_display.ts` | 손 4 (WonderCam 얼굴 인식) | 무선으로 받은 모드·위험 표시, 점검 잠금 중 관리자 얼굴 확인 → 무선 `auth` (2026-12-03), 관리자가 아닌 얼굴이면 손목 도리도리 (2026-12-05) |
 | `microbit/hand3_sonar_test.ts` | 손 3 (시험용) | 초음파 배치·배선·정지 거리 시험. 무선 안 씀·정지도 안 검(실제 라인에서 쓰지 말 것). USB 시리얼로 거리 그래프·통계 (2026-12-05) |
 | `microbit/diag_beep.ts` | AIHand 아무 손 (진단용) | 꽂으면 계속 삐 소리 원인 가려내기. StartbitV2의 `startbit_Init()`은 배터리 6.8V 미만이면 2초마다 988Hz 경고음을 낸다 |
 | `microbit/gateway_bridge.ts` | 확장보드 없는 micro:bit (노트북 USB) | 노트북 판정 → 무선, 무선 모드 → 아두이노 핀 |
