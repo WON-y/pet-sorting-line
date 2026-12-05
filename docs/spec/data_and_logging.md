@@ -79,6 +79,7 @@ CREATE TABLE captures (
 - 라인이 판정할 때마다 `vision.capture_dir`(기본 `data/captures/`)에 날짜 폴더로 저장한다: `YYYYMMDD/W_YYYYMMDD-HHMMSS_<병id>_crop.jpg`(병 사진, 레터박스 전) + `..._full.jpg`(전체 화면). 깃허브에 올리지 않는다(`.gitignore`).
 - 병 번호를 모르므로 시각과 app 병 id를 이름에 쓴다. `group`(같은 병 묶음)은 사람이 정리할 때 채운다.
 - 대시보드 "촬영 사진"에서 정답을 고르면 `captures.label`에 저장되고, `/api/captures.csv`로 manifest와 같은 열의 목록을 받는다(`source=belt`, `license=team`). 학습에서 뺄 사진은 `exclude` → `removed=review`.
+- Grad-CAM 그림 (`vision.gradcam`, 2026-12): 판정 뒤 별도 스레드가 `cam/YYYYMMDD/W_..._cam.jpg`로 저장한다 ([모델 입력 | 색 모델 | 라벨 모델] 한 장). **학습용 사진 폴더와 섞이지 않게 `cam/` 아래**에 두고, 이벤트·Supabase에는 넣지 않는다. 앞 그림을 만드는 중이면 그 병은 건너뛴다. 설명용이며 판정에 쓰지 않는다.
 
 ## 4. 사진 전처리 규칙 (학습·판정 공통)
 

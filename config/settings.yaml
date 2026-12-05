@@ -26,11 +26,20 @@ vision:
   # 가중치는 Ultralytics YOLO .pt 또는 timm 체크포인트 .pt (model_compare_timm.ipynb 저장본, 자동 구분)
   #   timm 가중치가 크면 training/shrink_weights.py로 fp16으로 줄이기
   color_model:              # 투명(clear) / 유색(color)
-    weights: training/weights/color_best.pt
+    weights: training/weights/color_best.pt     # 기본 모델 ConvNeXtV2 (Grad-CAM도 이것)
     names: {}               # 모델 클래스 이름이 clear·color가 아니면 {모델이름: clear 또는 color}
+    extra: [training/weights/color_effnet.pt]   # 앙상블에 더할 모델 (파일이 없으면 경고 후 빼고 판정). 끄려면 []
+    zeroshot: false         # CLIP 제로샷도 앙상블에 넣으려면 true (vision.zeroshot, 지금은 끔)
   label_model:              # 라벨 있음(label) / 없음(nolabel)
-    weights: training/weights/label_best.pt
+    weights: training/weights/label_best.pt     # 기본 모델 ConvNeXtV2 (Grad-CAM도 이것)
     names: {}               # 모델 클래스 이름이 label·nolabel이 아니면 {모델이름: label 또는 nolabel}
+    extra: [training/weights/label_effnet.pt]   # 앙상블에 더할 모델 (파일이 없으면 경고 후 빼고 판정). 끄려면 []
+    zeroshot: false         # CLIP 제로샷도 앙상블에 넣으려면 true (지금은 끔)
+  zeroshot:                 # CLIP 제로샷 (vision/bottle/zeroshot.py). 처음 한 번 가중치를 받아 cache_dir에 둠: py -m vision.bottle.zeroshot
+    model: ViT-B-32
+    pretrained: laion2b_s34b_b79k
+    cache_dir: data/models/clip   # 깃허브에 안 올림 (약 600MB)
+    weight: 1.0             # 앙상블에서 제로샷 비중 (다른 모델은 1). 제로샷이 약하면 0.5 등으로 낮춤
   weights: training/weights/best.pt   # single일 때 쓰는 예전 4클래스 모델 (webtest도 사용)
   roi: null                 # [x1, y1, x2, y2] 판정 구역. 벨트 설치 후 정함. null이면 화면 전체
   imgsz: 224
@@ -40,6 +49,7 @@ vision:
   video_file: ""            # 웹캠 대신 녹화 영상으로 시험할 때 경로 (벨트가 멈추면 영상도 멈춤)
   crop_mode: box            # box: 감지한 병 둘레를 잘라 판정 / roi: 판정 구역 전체로 판정
   crop_margin: 0.20         # box 자르기 여백 (병 크기 대비). 투명 병은 넉넉히
+  gradcam: true             # 판정 뒤 Grad-CAM 그림(모델이 본 곳)을 따로 만들어 대시보드 '최근 판정'에 보여 줌 (data/captures/cam/, 판정 시간에 영향 없음)
   capture_dir: data/captures   # 판정 사진 저장 폴더 (재학습용, 깃허브에 올리지 않음)
   detect:                   # 웹캠 병 도착 감지 (빈 벨트 기준 사진과 비교, vision/bottle/detect.py)
     diff_thresh: 60         # 기준 사진과 밝기 차이가 이 값 이상이면 '변한 픽셀' (벨트 표면이 잡히면 올림)

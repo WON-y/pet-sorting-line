@@ -145,7 +145,7 @@
 | POST | `/api/captures/{id}/label` | `{"label": "clear_label"}` 사람이 확인한 정답. 4클래스, `exclude`(학습에서 뺌), `""`(미확인) |
 | GET | `/api/captures.csv` | 정답 단 사진 목록 (`training/manifest.csv`와 같은 열, source=belt) |
 | GET | `/captures/<경로>` | 사진 파일 (사진 폴더 밖은 못 읽음) |
-| GET | `/api/line` | 라인 상태 (벨트, 진행 상태, 감지 상태, 최근 판정). 라인 없이 띄우면 503 |
+| GET | `/api/line` | 라인 상태 (벨트, 진행 상태, 감지 상태, 최근 판정). 최근 판정의 `cam`은 Grad-CAM 그림 경로(`/captures/cam/...`, 잠시 뒤 생김). 라인 없이 띄우면 503 |
 | GET | `/api/line/frame.jpg` | 실시간 화면 (판정 구역·박스 표시) |
 | POST | `/api/line/baseline` | 빈 벨트 기준 사진 저장 |
 | POST | `/api/line/roi` | `{"roi": [x1,y1,x2,y2]}` 또는 `{"roi": null}` 판정 구역 (실행 중에만, 계속 쓰려면 settings.yaml) |

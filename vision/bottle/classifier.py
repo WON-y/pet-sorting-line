@@ -15,16 +15,22 @@
   {"timm", "state", "classes", "mean", "std", "imgsz"}
   → 노트북과 같은 레터박스 사진을 넣고 저장된 mean/std로 정규화한다.
 
+앙상블 (2026-12, split만): 작업마다 기본 모델(weights) + 추가 모델(extra) + CLIP 제로샷(zeroshot: true)의
+확률을 평균(가중치 vision.zeroshot.weight, 나머지 1)해서 판정한다. 추가 모델 파일이 없거나 CLIP을 못 불러오면
+경고만 하고 그 구성원을 빼고 판정한다 (라인이 멈추지 않게). Grad-CAM은 기본 모델로만 그린다.
+
 ultralytics·torch·timm은 모델을 불러올 때만 import 한다 (CI를 가볍게).
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from PIL import Image
 
 from .preprocess import letterbox, prepare
 
+log = logging.getLogger("vision.classifier")
 COLOR_VALUES = ("clear", "color")
 LABEL_VALUES = ("label", "nolabel")
 
@@ -75,6 +81,12 @@ class _YoloModel:
         r = self.model.predict(img, imgsz=self.imgsz, verbose=False)[0]
         return int(r.probs.top1), float(r.probs.top1conf)
 
+    def probs(self, img: Image.Image):
+        return self.model.predict(img, imgsz=self.imgsz, verbose=False)[0].probs.data.cpu().float().numpy()
+
+    def cam(self, img: Image.Image, index: int | None = None):
+        return None          # YOLO 가중치는 Grad-CAM을 지원하지 않음
+
 
 class _TimmModel:
     """timm 분류 모델 (model_compare_timm.ipynb가 저장한 체크포인트). 입력은 이미 레터박스한 사진."""
@@ -97,14 +109,47 @@ class _TimmModel:
     def names(self):
         return dict(enumerate(self.classes))
 
-    def top1(self, img: Image.Image) -> tuple[int, float]:
+    def _tensor(self, img: Image.Image):
         import numpy as np
 
         torch = self._torch
         if img.size != (self.imgsz, self.imgsz):
             img = letterbox(img, self.imgsz)
         x = torch.from_numpy(np.asarray(img.convert("RGB"), dtype=np.float32) / 255.0).permute(2, 0, 1)
-        x = ((x - self.mean) / self.std).unsqueeze(0)
+        return ((x - self.mean) / self.std).unsqueeze(0)
+
+    def cam(self, img: Image.Image, index: int | None = None):
+        """Grad-CAM 열 지도 (imgsz×imgsz, 0~1 numpy). index=None이면 모델이 고른 클래스. 과정은 gradcam.py 머리말.
+
+        특징 지도를 떼어 내(detach) 그것에 대한 기울기만 구하므로 가중치·판정에 영향이 없고,
+        판정 스레드와 같이 써도 된다.
+        """
+        torch = self._torch
+        x = self._tensor(img)
+        with torch.enable_grad():
+            feats = self.model.forward_features(x)
+            if feats.ndim != 4:                   # ViT(DINOv2) 등 칸 모양이 아닌 특징은 지원 안 함
+                return None
+            feats = feats.detach().requires_grad_(True)
+            logits = self.model.forward_head(feats)
+            i = int(logits.argmax(1)) if index is None else int(index)
+            (grad,) = torch.autograd.grad(logits[0, i], feats)
+        w = grad.mean(dim=(2, 3), keepdim=True)               # 채널 중요도
+        cam = torch.relu((w * feats.detach()).sum(1, keepdim=True))
+        cam = torch.nn.functional.interpolate(cam, size=(self.imgsz, self.imgsz), mode="bilinear",
+                                              align_corners=False)
+        cam = cam[0, 0]
+        cam = cam / cam.max() if float(cam.max()) > 0 else cam
+        return cam.numpy()
+
+    def probs(self, img: Image.Image):
+        torch = self._torch
+        with torch.no_grad():
+            return torch.softmax(self.model(self._tensor(img)).float(), dim=1)[0].numpy()
+
+    def top1(self, img: Image.Image) -> tuple[int, float]:
+        torch = self._torch
+        x = self._tensor(img)
         with torch.no_grad():
             p = torch.softmax(self.model(x).float(), dim=1)[0]
         conf, i = p.max(0)
@@ -128,22 +173,83 @@ def _load_model(weights: str, imgsz: int, what: str):
 
 
 class SplitClassifier:
-    """색 모델 + 라벨 모델."""
+    """색 모델 + 라벨 모델. 작업마다 여러 모델의 확률을 평균할 수 있다 (앙상블, 위 머리말)."""
 
-    def __init__(self, color_cfg: dict, label_cfg: dict, imgsz: int = 224, letterbox_color=(114, 114, 114)):
+    def __init__(self, color_cfg: dict, label_cfg: dict, imgsz: int = 224, letterbox_color=(114, 114, 114),
+                 zcfg: dict | None = None):
         self.imgsz, self.color_lb = imgsz, tuple(letterbox_color)
-        self.color = _load_model(color_cfg["weights"], imgsz, "색 모델")
+        self.color = _load_model(color_cfg["weights"], imgsz, "색 모델")       # 기본 모델 (Grad-CAM도 이것)
         self.label = _load_model(label_cfg["weights"], imgsz, "라벨 모델")
         self.color_names = map_names(self.color.names, color_cfg.get("names"), COLOR_VALUES)
         self.label_names = map_names(self.label.names, label_cfg.get("names"), LABEL_VALUES)
+        self._clip = None
+        self.members = {
+            "color": self._members("color", color_cfg, self.color, self.color_names, COLOR_VALUES, zcfg),
+            "label": self._members("label", label_cfg, self.label, self.label_names, LABEL_VALUES, zcfg),
+        }
+
+    def _members(self, task, cfg, primary, names, values, zcfg) -> list:
+        """[(이름, 모델, {모델 번호: 값}, 가중치)]. 못 불러온 추가 구성원은 경고 후 뺀다."""
+        what = "색 모델" if task == "color" else "라벨 모델"
+        out = [(Path(cfg["weights"]).stem, primary, names, 1.0)]
+        for w in cfg.get("extra") or []:
+            try:
+                m = _load_model(w, self.imgsz, f"{what} 앙상블")
+                out.append((Path(w).stem, m, map_names(m.names, cfg.get("names"), values), 1.0))
+            except Exception as e:
+                log.warning("앙상블에서 뺌 (%s): %s", w, e)
+        if cfg.get("zeroshot"):
+            try:
+                from .zeroshot import ClipBackbone, ZeroShotMember
+
+                if self._clip is None:
+                    self._clip = ClipBackbone(zcfg)
+                z = ZeroShotMember(self._clip, task, values)
+                out.append(("clip_zeroshot", z, dict(enumerate(values)), float((zcfg or {}).get("weight", 1.0))))
+            except Exception as e:
+                log.warning("앙상블에서 CLIP 제로샷을 뺌 (%s): %s", task, e)
+        if len(out) > 1:
+            log.info("%s 앙상블: %s", what, ", ".join(n for n, *_ in out))
+        return out
+
+    def _vote(self, task: str, img: Image.Image) -> tuple[str, float, list]:
+        import numpy as np
+
+        values = COLOR_VALUES if task == "color" else LABEL_VALUES
+        total, wsum, per = np.zeros(len(values)), 0.0, []
+        for name, model, mapping, w in self.members[task]:
+            p = model.probs(img)
+            q = np.zeros(len(values))
+            for i, v in mapping.items():
+                q[values.index(v)] += float(p[i])
+            total += w * q
+            wsum += w
+            per.append({"model": name, "value": values[int(q.argmax())], "conf": round(float(q.max()), 3)})
+        total /= wsum
+        i = int(total.argmax())
+        return values[i], float(total[i]), per
 
     def predict_image(self, bottle: Image.Image) -> tuple[str, float, dict]:
         img = letterbox(bottle, self.imgsz, self.color_lb)
-        ci, cc = self.color.top1(img)
-        li, lc = self.label.top1(img)
-        color, label = self.color_names[ci], self.label_names[li]
+        color, cc, cper = self._vote("color", img)
+        label, lc, lper = self._vote("label", img)
         cls, conf = combine(color, cc, label, lc)
-        return cls, conf, {"color": color, "color_conf": round(cc, 3), "label": label, "label_conf": round(lc, 3)}
+        detail = {"color": color, "color_conf": round(cc, 3), "label": label, "label_conf": round(lc, 3)}
+        if len(cper) > 1 or len(lper) > 1:
+            detail["members"] = {"color": cper, "label": lper}     # 구성원별 결과 (대시보드·기록용)
+        return cls, conf, detail
+
+    def explain(self, bottle: Image.Image, detail: dict | None = None) -> Image.Image | None:
+        """Grad-CAM 그림 [모델 입력 | 색 모델 | 라벨 모델]. 두 모델 모두 지원 안 하면 None (gradcam.py)."""
+        from .gradcam import panel
+
+        img = letterbox(bottle, self.imgsz, self.color_lb)
+        cams = {"color": self.color.cam(img), "label": self.label.cam(img)}
+        if all(c is None for c in cams.values()):
+            return None
+        d = detail or {}
+        caps = {k: f"{k}: {d.get(k, '?')} {d.get(k + '_conf', 0) * 100:.0f}%" for k in ("color", "label")}
+        return panel(img, cams, caps)
 
 
 class BottleClassifier:
@@ -175,7 +281,15 @@ def model_status(vcfg: dict) -> str:
         return "4클래스 모델" + ("" if ok else " (가중치 없음)")
     missing = [what for what, key in (("색", "color_model"), ("라벨", "label_model"))
                if not _weights_path(vcfg[key]["weights"]).is_file()]
-    return "색 + 라벨 모델" + (f" ({'·'.join(missing)} 가중치 없음 → 모두 재검사)" if missing else "")
+    if missing:
+        return f"색 + 라벨 모델 ({'·'.join(missing)} 가중치 없음 → 모두 재검사)"
+    ens = []
+    for what, key in (("색", "color_model"), ("라벨", "label_model")):
+        c = vcfg[key]
+        n = 1 + sum(_weights_path(w).is_file() for w in c.get("extra") or []) + bool(c.get("zeroshot"))
+        if n > 1:
+            ens.append(f"{what} {n}개")
+    return "색 + 라벨 모델" + (f" (앙상블: {', '.join(ens)})" if ens else "")
 
 
 def load_classifier(vcfg: dict):
@@ -183,4 +297,4 @@ def load_classifier(vcfg: dict):
     imgsz, lb = vcfg.get("imgsz", 224), vcfg.get("letterbox_color", (114, 114, 114))
     if vcfg.get("model_mode", "split") == "single":
         return BottleClassifier(vcfg["weights"], None, imgsz, lb)
-    return SplitClassifier(vcfg["color_model"], vcfg["label_model"], imgsz, lb)
+    return SplitClassifier(vcfg["color_model"], vcfg["label_model"], imgsz, lb, vcfg.get("zeroshot"))
