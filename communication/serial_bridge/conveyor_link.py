@@ -47,6 +47,11 @@ class ConveyorIrLink:
         self.ir_lock_pending = False       # 사람 감지됨 → 손 3을 점검 잠금(3)으로 (게이트웨이 L3)
         self.ir_halted = False             # 적외선이 돌던 벨트를 멈춤 → 얼굴·따봉으로 다시 출발할 수 있음
         self._stop_why: str | None = None  # 우리가 s를 보낸 이유 (HOLD, PAUSE, MODE, HB, ULTRASONIC)
+        # 손 3 모드 (ModeFollower가 채움, 2026-12-05). 게이트웨이가 붙어 있으면 손 3이 모드 1일 때만 출발한다.
+        # 팀 펌웨어가 "모드 핀 01일 때만 RESET"(RESET,REFUSED,mode not 1)인 것과 같게. 게이트웨이 없이 벨트만
+        # 시험할 때(require_hand = False)는 막지 않는다.
+        self.require_hand = False
+        self.hand_mode: int | None = None  # None = 손 3 신호 없음
         self._buf = b""
         self._out: deque[str] = deque()
         self._last_state = -1e9
@@ -62,10 +67,13 @@ class ConveyorIrLink:
         elif cmd == "RESET":
             if self.run == "RUN":
                 self._out.append("RESET,REFUSED,not latched")
+            elif not self.hand_ok():
+                self._out.append("RESET,REFUSED,mode not 1" if self.hand_mode is not None
+                                 else "RESET,REFUSED,no heartbeat")
             else:
                 self._write("r")
         elif cmd == "GO":
-            if self.run == "PAUSE":
+            if self.run == "PAUSE" and self.hand_ok():
                 self._write("r")
         elif cmd == "PAUSE":
             if self.run == "RUN":
@@ -73,6 +81,10 @@ class ConveyorIrLink:
                 self._write("s")
         elif cmd == "HOLD":
             self.stop("HOLD")
+
+    def hand_ok(self) -> bool:
+        """출발해도 되는 손 3 모드인가 (게이트웨이가 없으면 늘 True)."""
+        return not self.require_hand or self.hand_mode == p.Mode.AUTO
 
     def stop(self, cause: str) -> None:
         """벨트를 멈추고 잠김으로 둔다 (다시 돌리려면 대시보드 '벨트 출발' = r)."""
@@ -143,11 +155,13 @@ class ModeFollower:
     다시 출발 (2026-12-05 팀 요청): 벨트가 돌던 중 모드 2(주먹)·모드 3(손바닥)·적외선으로 멈췄으면, 그 뒤 손 3이
     모드 1(따봉)이 될 때 r. 손 3은 모드 3에서 바로 1로 가지 않으므로 비상은 관리자 얼굴(→ 2) → 따봉(→ 1) 순서가 된다.
     신호 끊김·정지 거리·대시보드 정지로 멈췄으면 저절로 출발하지 않는다 (대시보드 '벨트 출발').
+    대시보드 '벨트 출발'(RESET)도 손 3이 모드 1일 때만 r (아니면 RESET,REFUSED,mode not 1, 신호 없으면 no heartbeat).
     ★ 팀 규격(safety_rules.md: 재가동은 리셋 버튼으로만)과 다르다. 간단 펌웨어 시험·시연에서만 쓴다.
     """
 
     def __init__(self, gateway, belt: ConveyorIrLink):
         self.gateway, self.belt = gateway, belt
+        belt.require_hand = True        # 대시보드 '벨트 출발'도 손 3이 모드 1일 때만 (2026-12-05)
         self.resume_on_auto = False     # 돌던 벨트를 모드 2·3·적외선이 멈췄음 → 모드 1이 되면 다시 출발
 
     def send(self, text: str) -> None:
@@ -173,6 +187,10 @@ class ModeFollower:
             msg = p.parse_gateway_line(line)
             if msg is None:
                 continue
+            if msg.kind == "MODE":
+                self.belt.hand_mode = msg.a
+            elif msg.kind == "LINK" and not msg.a:
+                self.belt.hand_mode = None
             if msg.kind == "MODE" and msg.a in (p.Mode.PAUSE, p.Mode.LOCKOUT):
                 if self.belt.run == "RUN":
                     self.resume_on_auto = True

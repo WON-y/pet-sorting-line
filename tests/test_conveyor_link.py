@@ -257,3 +257,54 @@ def test_mode_follower_link_lost_and_mode1_does_not_start():
     gw.inject("MODE,1")
     follow.read_lines()
     assert ser.sent == "rs"                      # 모드 1로 돌아와도 저절로 출발하지 않음
+
+
+def test_dashboard_start_needs_hand_mode_1():
+    # 2026-12-05: 게이트웨이가 붙어 있으면 대시보드 '벨트 출발'(RESET)도 손 3 모드 1일 때만
+    link, ser, _ = make()
+    gw = FakeLink()
+    follow = ModeFollower(gw, link)
+    link.send("RESET\n")                         # 손 3 신호를 아직 못 받음
+    assert ser.sent == ""
+    assert "RESET,REFUSED,no heartbeat" in link.read_lines()
+    gw.inject("LINK,OK")
+    gw.inject("MODE,3")
+    follow.read_lines()
+    link.send("RESET\n")                         # 손바닥(점검 잠금) 중
+    assert ser.sent == ""
+    assert "RESET,REFUSED,mode not 1" in link.read_lines()
+    gw.inject("MODE,1")
+    follow.read_lines()
+    link.send("RESET\n")
+    assert ser.sent == "r"
+
+
+def test_dashboard_start_refused_after_link_lost():
+    link, ser, _ = make()
+    gw = FakeLink()
+    follow = ModeFollower(gw, link)
+    gw.inject("MODE,1")
+    gw.inject("LINK,LOST")
+    follow.read_lines()
+    link.send("RESET\n")
+    assert ser.sent == ""
+
+
+def test_go_ignored_unless_hand_mode_1():
+    link, ser, gw, follow = running_follower()
+    gw.inject("MODE,1")
+    follow.read_lines()
+    link.send("PAUSE\n")                         # 검사용 멈춤
+    ser.feed("정지")
+    link.read_lines()
+    assert ser.sent == "rs"
+    gw.inject("MODE,2")                          # 멈춘 사이 주먹 → GO로 다시 돌지 않음
+    follow.read_lines()
+    link.send("GO\n")
+    assert "r" not in ser.sent[2:]
+
+
+def test_belt_alone_without_gateway_can_start():
+    link, ser, _ = make()                        # 게이트웨이 없이 벨트만 시험
+    link.send("RESET\n")
+    assert ser.sent == "r"
