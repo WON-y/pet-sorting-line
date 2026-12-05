@@ -40,7 +40,10 @@
 | `vision.detect.diff_thresh` | 60 | vision/bottle/detect | 기준 사진과 밝기 차이 기준 (2026-11-29 40 → 60) |
 | `vision.detect.min_area_frac` | 0.03 | vision/bottle/detect | 물체로 볼 최소 크기 (구역 대비) |
 | `vision.detect.max_blob_width_frac` | 0.9 | vision/bottle/detect | 구역 폭의 이 비율 이상인 가로로 긴 덩어리는 벨트 띠로 보고 뺌 |
-| `vision.detect.edge_margin` | 10 | vision/bottle/detect | 가장자리에서 떨어져야 하는 픽셀 |
+| `vision.detect.trigger` | line | vision/bottle/detect | 판정 시점. `line`: 병 박스 중심이 판정선을 넘으면 / `box`: 병 전체가 구역 안에 들어오면 |
+| `vision.detect.line_x` | null | vision/bottle/detect | 판정선 x (화면 픽셀). null이면 판정 구역 가운데 |
+| `vision.detect.line_tol` | 40 | vision/bottle/detect | 중심이 선에서 이 픽셀 안이면 판정 위치 |
+| `vision.detect.edge_margin` | 10 | vision/bottle/detect | (box) 가장자리에서 떨어져야 하는 픽셀 |
 | `vision.detect.edge_axis` | x | vision/bottle/detect | 가장자리 검사 방향 `x` 좌우 / `y` 위아래 / `xy` 네 방향 |
 | `vision.detect.stable_frames` | 5 | vision/bottle/detect | 완전히 들어온 상태가 이만큼 이어지면 멈춤 |
 | `vision.detect.clear_frames` | 10 | vision/bottle/detect | 구역이 이만큼 비어야 다음 병 |
@@ -76,10 +79,19 @@
 | `app.flow.margin_ms` | 300 | app | 전송·라디오 지연 여유 |
 | `app.ack_timeout_ms` | 1500 | app | 손 ACK 대기 |
 | `app.sort_hold_ms` | 1200 | 손 1·2 | 날개판 유지 시간 |
-| `dashboard.host` | 127.0.0.1 | app | 다른 기기에서 보려면 0.0.0.0 (시험 버튼도 열림) |
+| `dashboard.host` | 127.0.0.1 | app | 다른 기기에서 보려면 0.0.0.0. 로그인이 설정돼 있어야 열림 (protocol.md 6.1) |
 | `dashboard.port` | 8000 | app | |
 | `dashboard.db_path` | data/logs/pet.db | app, dashboard | SQLite 파일 (`DB_PATH`) |
 | `dashboard.preview_ms` | 200 | app | 실시간 화면 갱신 간격 |
+| `dashboard.local_start` | true | app | 실제 벨트 "출발" 버튼을 노트북 앞 화면에만 (우노에 `RESET`). false면 리셋 버튼으로만 |
+| `dashboard.https` | true | app | 다른 기기에 열 때 https (자체 서명 인증서) |
+| `dashboard.auth.trust_local` | true | dashboard | 노트북 자신(127.0.0.1)은 로그인 없이 관리자 |
+| `dashboard.auth.viewer_live` | true | dashboard | 일반 계정도 실시간 화면을 봄 |
+| `dashboard.auth.session_hours` | 8 | dashboard | 로그인 유지 최대 시간 |
+| `dashboard.auth.idle_minutes` | 120 | dashboard | 요청이 없으면 로그아웃되는 시간 |
+| `dashboard.auth.login_max_fail` | 5 | dashboard | 같은 주소·이메일 로그인 실패 허용 횟수 |
+| `dashboard.auth.login_lock_s` | 300 | dashboard | 실패가 많을 때 로그인 막는 시간 |
+| `dashboard.auth.control_lock_s` | 60 | dashboard | 조작권 유지 시간 (정지는 예외) |
 | `supabase.bucket` | captures | dashboard | Supabase 사본: 판정 사진 Storage 버킷 (비공개) |
 | `supabase.upload_images` | true | dashboard | false면 표만 올림 |
 | `supabase.queue_max` | 1000 | dashboard | 인터넷이 끊겼을 때 쌓아 둘 기록 수 |
@@ -96,5 +108,6 @@
 | `RECORD` | local | 기록 방식 (`app.record`) |
 | `SUPABASE_URL` | https://xxxx.supabase.co | Supabase 사본 기록 (둘 다 있을 때만 켜짐, 모의 실행은 안 올림) |
 | `SUPABASE_SERVICE_KEY` | sb_secret_… | Supabase secret(service_role) 키. **비밀**: 브라우저·깃허브에 두지 않음 |
+| `SUPABASE_ANON_KEY` | sb_publishable_… | 대시보드 로그인용 공개 키 (`SUPABASE_URL`과 같이 있을 때 로그인 켜짐). 노트북 서버만 씀 |
 
 - `python -m app`은 시작할 때 저장소 맨 위 `.env`를 읽는다 (`common/config.load_env_file`, 2026-11-29). 이미 있는 환경 변수가 우선이고 빈 값은 무시한다. pytest는 `.env`를 읽지 않는다.

@@ -128,7 +128,7 @@ def test_gateway_danger_help_link():
 
 
 def test_controller_never_commands_restart():
-    """재가동은 리셋 버튼으로만: 상태 머신은 우노에 PAUSE·GO·HOLD 말고는 보내지 않는다."""
+    """상태 머신은 스스로 재가동하지 않는다: 우노에 PAUSE·GO·HOLD 말고는 보내지 않는다 (RESET은 대시보드 버튼만)."""
     c = running(sorting=True)
     acts = judge(c, "clear_label", "NG")
     for line in ["MODE,1", "MODE,2", "MODE,3", "DNG,0", "DNG,1", "DNG,2", "ACK,1,3", "LINK,LOST"]:

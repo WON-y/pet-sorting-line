@@ -137,12 +137,40 @@ def test_line_actions_with_sim_belt(dash, tmp_path):
         assert client.post("/api/line/mask", json={"on": True}).status_code == 200
         assert client.get("/api/line").json()["vision"]["mask"] is True
         assert client.post("/api/line/mask", json={"on": "yes"}).status_code == 400
+        assert client.post("/api/line/judge-line", json={"x": 320}).status_code == 200
+        assert client.get("/api/line").json()["vision"]["line_x"] == 320
+        assert client.post("/api/line/judge-line", json={"x": "a"}).status_code == 400
+        assert client.post("/api/line/judge-line", json={"x": None}).status_code == 200
         assert client.get("/api/line").json()["belt"]["sim"] is True
-        r.is_sim = False                                    # 실제 우노라면 재가동·모드는 막힘
-        assert client.post("/api/line/reset").status_code == 403
+        r.is_sim = False                                    # 실제 우노라면 모드는 막힘, 출발은 노트북 앞에서만
+        assert client.post("/api/line/reset").status_code == 403          # 다른 기기(testclient)
         assert client.post("/api/line/mode", json={"mode": 1}).status_code == 403
+        local = TestClient(dash.app, client=("127.0.0.1", 50000))
+        belt.sent.clear()
+        assert local.post("/api/line/reset").json()["result"] == "SENT"
+        assert "RESET" in belt.sent                                      # 우노에 RESET 명령
+        dash.local_start = False
+        assert local.post("/api/line/reset").status_code == 403
+        dash.local_start = True
         assert client.post("/api/line/hold").status_code == 200
     finally:
         stop.set()
         th.join(2)
         dash.attach_line(None)
+
+
+def test_stats_reset_keeps_records(dash):
+    """집계 초기화: 지금부터 다시 세고, 기록은 남아 있어 되돌릴 수 있다."""
+    from fastapi.testclient import TestClient
+
+    for code in ["OK", "NG"]:
+        dash.handle_message("pet/judgment", {"ts": "2026-12-05T10:00:00+09:00", "id": 1, "code": code})
+    client = TestClient(dash.app)
+    since = client.post("/api/stats/reset").json()["since"]
+    s = client.get("/api/summary").json()
+    assert s["total"] == 0 and s["since"] == since and client.get("/api/events").json() == []
+    dash.handle_message("pet/judgment", {"ts": "2026-12-05T10:01:00+09:00", "id": 2, "code": "RE"})
+    s = client.get("/api/summary").json()
+    assert s["total"] == 1 and s["bins"]["RE"] == 1 and len(client.get("/api/events").json()) == 1
+    assert client.post("/api/stats/restore").status_code == 200
+    assert client.get("/api/summary").json()["total"] == 3

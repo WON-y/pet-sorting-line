@@ -99,25 +99,61 @@ def build(cfg: dict, mock: bool, video: str | None = None, web: bool = True,
         publisher = MqttPublisher(mcfg["host"], int(mcfg["port"]))
     else:
         import dashboard.app.main as dash
+        from dashboard.app import auth
         from dashboard.app.supabase_mirror import from_env
 
         # Supabase 사본: .env에 SUPABASE_URL·SUPABASE_SERVICE_KEY가 있고 모의 실행이 아닐 때만
         mirror = None if mock else from_env(dict(os.environ), capture_dir, cfg.get("supabase", {}))
         if mirror is not None:
             log.info("Supabase 사본 기록 켜짐: %s", mirror.base)
-        dash.init(db_path, capture_dir, mirror)
+        # 로그인·권한: .env에 SUPABASE_URL·SUPABASE_ANON_KEY가 있으면 켜짐 (없으면 노트북 안에서만 열림)
+        guard = auth.from_env(dict(os.environ), cfg["dashboard"].get("auth", {}), https=False)
+        if guard is not None:
+            log.info("대시보드 로그인 켜짐 (관리자/일반 계정)")
+        dash.init(db_path, capture_dir, mirror, guard)
         publisher = LocalRecorder(dash.handle_message)
 
     runner = LineRunner(cfg, vision, belt, ctl, publisher, gateway, capture_dir, helpers)
     if dash is not None and web:
         dash.attach_line(runner)
+        dash.local_start = bool(cfg["dashboard"].get("local_start", True))
     return runner, dash
 
 
-def start_web(dash, host: str, port: int):
+LOCAL_ONLY = ("127.0.0.1", "localhost", "::1")
+
+
+def web_plan(dash, dcfg: dict) -> tuple[str, bool]:
+    """(실제로 열 host, https 여부). 다른 기기에 열 때는 로그인과 https가 둘 다 있어야 한다.
+
+    로그인이 없으면 시험 버튼이 같은 와이파이 전체에 열리므로, 설정이 0.0.0.0이어도 127.0.0.1로만 연다.
+    """
+    host = str(dcfg.get("host", "127.0.0.1"))
+    if host in LOCAL_ONLY:
+        return host, False
+    if dash.guard is None:
+        log.error("로그인이 설정되지 않아 다른 기기 접속을 막고 노트북 안(127.0.0.1)에만 엽니다 "
+                  "(.env에 SUPABASE_URL·SUPABASE_ANON_KEY를 적으세요)")
+        return "127.0.0.1", False
+    if not dcfg.get("https", True):
+        log.warning("https가 꺼져 있어 비밀번호가 와이파이에 암호화 없이 오갑니다 (dashboard.https: true 권장)")
+        return host, False
+    return host, True
+
+
+def start_web(dash, host: str, port: int, https: bool = False):
     import uvicorn
 
-    server = uvicorn.Server(uvicorn.Config(dash.app, host=host, port=port, log_level="warning"))
+    kw = {}
+    if https:
+        from app.phone_server import lan_ips
+        from vision.webtest.__main__ import ensure_self_signed_cert
+
+        cert, key = ensure_self_signed_cert(lan_ips())
+        kw = {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
+        if dash.guard is not None:
+            dash.guard.secure_cookie = True      # 쿠키를 https로만 보냄
+    server = uvicorn.Server(uvicorn.Config(dash.app, host=host, port=port, log_level="warning", **kw))
     threading.Thread(target=server.run, name="dashboard", daemon=True).start()
     return server
 
@@ -137,9 +173,21 @@ def run(mock: bool, duration_s: float | None = None, video: str | None = None, w
         phone_server = start_phone_server(feed, cfg.get("phone", {}))
     if web and dash is not None:
         dcfg = cfg["dashboard"]
-        server = start_web(dash, dcfg["host"], int(dcfg["port"]))
-        log.info("대시보드: http://%s:%s", "localhost" if dcfg["host"] in ("127.0.0.1", "0.0.0.0") else dcfg["host"],
-                 dcfg["port"])
+        host, https = web_plan(dash, dcfg)
+        try:
+            server = start_web(dash, host, int(dcfg["port"]), https)
+        except ImportError:             # cryptography 없음 → https 인증서를 못 만듦
+            log.error("https 인증서를 만들 수 없어 노트북 안(127.0.0.1)에만 엽니다 "
+                      "(pip install -r requirements-hw.txt)")
+            host, https = "127.0.0.1", False
+            server = start_web(dash, host, int(dcfg["port"]))
+        scheme = "https" if https else "http"
+        log.info("대시보드: %s://localhost:%s (노트북에서는 로그인 없이 관리자)", scheme, dcfg["port"])
+        if host not in LOCAL_ONLY:
+            from app.phone_server import lan_ips
+
+            for ip in lan_ips():
+                log.info("같은 와이파이의 다른 기기: %s://%s:%s (로그인 필요)", scheme, ip, dcfg["port"])
     log.info("시작 (mock=%s)", mock)
     try:
         runner.run(duration_s)

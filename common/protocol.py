@@ -115,12 +115,13 @@ def parse_gateway_line(line: str) -> GatewayMsg | None:
 # (P1,P0) 2비트. 모드 번호 → 핀 값. 선이 빠지면 11(점검 잠금)로 읽혀 멈춘다.
 # 10은 쓰지 않는다 (2026-12-02 저속 없앰). 우노는 10을 받으면 정지로 본다.
 UNO_PIN_MODES = {1: 0b01, 2: 0b00, 3: 0b11}
-UNO_RUN_MODES = (1,)            # 이 모드일 때만 돈다. 잠김이면 리셋 버튼도 있어야 한다
+UNO_RUN_MODES = (1,)            # 이 모드일 때만 돈다. 잠김이면 리셋 버튼(또는 RESET 명령)도 있어야 한다
 UNO_PAUSE_MODES = (2,)          # 일시 정지(00): 잠그지 않는 정지. 모드 1이 오면 리셋 없이 다시 돈다 (2026-12-05)
 
 # ---------- 우노 시리얼 (protocol.md 4절) ----------
-# 재가동 명령은 없다. 재가동은 리셋 버튼으로만 (safety_rules.md 1절).
-ARDUINO_COMMANDS = ("PAUSE", "GO", "HOLD", "PING")
+# RESET = 재가동 요청. 우노가 리셋 버튼과 같은 조건(모드 1, 하트비트, 비상정지)을 검사한다.
+# 노트북은 대시보드를 노트북 앞(127.0.0.1)에서 연 사람이 누를 때만 보낸다 (safety_rules.md 1절 3, 2026-12).
+ARDUINO_COMMANDS = ("PAUSE", "GO", "HOLD", "PING", "RESET")
 STOP_CAUSES = ("POWERON", "HB", "MODE", "ESTOP", "HOLD", "IR")
 BELT_STATES = ("RUN", "PAUSE", "STOP")
 
@@ -133,7 +134,7 @@ def arduino_cmd(cmd: str) -> str:
 
 def parse_arduino_line(line: str) -> tuple[str, ...] | None:
     parts = tuple(line.strip().split(","))
-    if not parts or parts[0] not in ("EVT", "STATE", "PONG"):
+    if not parts or parts[0] not in ("EVT", "STATE", "PONG", "RESET"):   # RESET,REFUSED,<이유>
         return None
     return parts
 

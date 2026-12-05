@@ -4,187 +4,543 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>페트병 선별 라인 대시보드</title>
+<!-- 디자인: stitch/ 시안 (2 관리자, 3 일반 보기, 4 다크). 인터넷 없이도 열리도록 CDN 없이 CSS를 직접 씀 -->
 <style>
-  :root{--bg:#f6f7f9;--card:#fff;--line:#d9dde3;--soft:#eceff3;--text:#1f2328;--muted:#5f6670;
-        --ok:#2e7d5a;--warn:#8a5a00;--bad:#b42318;--accent:#2457c5}
+  :root{
+    --ok:#15803D;--ng:#DC2626;--co:#7E22CE;--re:#B45309;--roi:#FACC15;--on-solid:#fff;
+    --primary:#0F766E;--on-primary:#fff;
+    --bg:#EDFBF7;--on-bg:#0F2422;--surface:#fff;--s-low:#F3FCF9;--s:#E2F7F1;--s-high:#CCFBF1;
+    --on-s:#0F2422;--on-s-var:#3D5A56;--outline:#5A7D78;--outline-var:#99E6D8;
+    --ok-bg:#DCFCE7;--on-ok-bg:#14532D;--ng-bg:#FEE2E2;--on-ng-bg:#7F1D1D;
+    --co-bg:#F3E8FF;--on-co-bg:#581C87;--re-bg:#FEF3C7;--on-re-bg:#78350F;
+    --shadow:0 4px 14px rgba(15,36,34,.08);color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --primary:#38BDF8;--on-primary:#082F49;
+    --bg:#082032;--on-bg:#F0F9FF;--surface:#0C2D48;--s-low:#113958;--s:#164870;--s-high:#1E5B8A;
+    --on-s:#F0F9FF;--on-s-var:#BAE6FD;--outline:#7DD3FC;--outline-var:#1E5B8A;
+    --ok-bg:#14532D;--on-ok-bg:#DCFCE7;--ng-bg:#7F1D1D;--on-ng-bg:#FEE2E2;
+    --co-bg:#581C87;--on-co-bg:#F3E8FF;--re-bg:#78350F;--on-re-bg:#FEF3C7;
+    --shadow:0 4px 14px rgba(0,0,0,.35);color-scheme:dark;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --primary:#38BDF8;--on-primary:#082F49;
+      --bg:#082032;--on-bg:#F0F9FF;--surface:#0C2D48;--s-low:#113958;--s:#164870;--s-high:#1E5B8A;
+      --on-s:#F0F9FF;--on-s-var:#BAE6FD;--outline:#7DD3FC;--outline-var:#1E5B8A;
+      --ok-bg:#14532D;--on-ok-bg:#DCFCE7;--ng-bg:#7F1D1D;--on-ng-bg:#FEE2E2;
+      --co-bg:#581C87;--on-co-bg:#F3E8FF;--re-bg:#78350F;--on-re-bg:#FEF3C7;
+      --shadow:0 4px 14px rgba(0,0,0,.35);color-scheme:dark;
+    }
+  }
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--text)}
-  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 22px;background:var(--card);border-bottom:1px solid var(--line)}
-  h1{font-size:19px;margin:0}
-  #lamp{width:18px;height:18px;border-radius:50%;background:#9ca3af}
-  #stateText{font-weight:700}
-  main{max-width:1200px;margin:0 auto;padding:18px 22px}
-  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-  .two{display:grid;grid-template-columns:3fr 2fr;gap:12px;align-items:start}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-  .v{font-size:28px;font-weight:700}.l{font-size:13px;color:var(--muted)}
-  h2{font-size:16px;margin:22px 0 8px}
-  h3{font-size:14px;margin:0 0 8px}
-  table{width:100%;border-collapse:collapse;background:var(--card);font-size:13.5px}
-  th,td{border-bottom:1px solid var(--soft);padding:6px 8px;text-align:left}
-  th{background:var(--soft)}
-  .STOP{color:var(--bad);font-weight:700}.WARN{color:var(--warn);font-weight:700}.RUN{color:var(--ok);font-weight:700}
-  .PAUSE{color:var(--warn);font-weight:700}
-  #liveWrap{position:relative;line-height:0;background:#111;border-radius:6px;overflow:hidden;touch-action:none}
-  #live{width:100%;display:block;user-select:none;-webkit-user-drag:none}
-  #roiBox{position:absolute;border:2px dashed #ffd400;display:none;pointer-events:none}
-  #liveWrap.drawing{cursor:crosshair;outline:3px solid #ffd400}
-  .msg{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.5}
-  .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:700;background:var(--soft)}
-  .btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-  button{font:inherit;font-size:13.5px;padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}
-  button:hover{border-color:var(--accent)}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.danger{border-color:var(--bad);color:var(--bad)}
-  button:disabled{opacity:.45;cursor:not-allowed}
-  #lastImg{width:100%;max-height:260px;object-fit:contain;background:var(--soft);border-radius:6px;display:block}
-  .code{font-size:26px;font-weight:800}
-  .c-OK{color:var(--ok)}.c-NG{color:var(--bad)}.c-CO{color:#6d3fb5}.c-RE{color:var(--warn)}
-  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-  .shot{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px;font-size:12.5px}
-  .shot img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--soft);border-radius:4px;display:block}
-  .shot select{width:100%;margin-top:4px;font:inherit;font-size:12.5px}
-  .shot.wrong{border-color:var(--bad)}
-  .shot.labeled{border-color:var(--ok)}
+  body{margin:0;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+       background:var(--bg);color:var(--on-bg);font-size:14px;line-height:20px;-webkit-font-smoothing:antialiased}
+  a{color:var(--primary)}
+  code{font-size:12.5px}
   .hide{display:none!important}
-  a{color:var(--accent)}
-  @media (max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}main{padding:14px 16px}}
+  .num{font-variant-numeric:tabular-nums}
+  .muted{color:var(--on-s-var)}
+  .sm{font-size:13px;line-height:18px}
+  .lbl{font-size:12px;line-height:16px;font-weight:600}
+
+  /* 상단 바 */
+  header{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--outline-var)}
+  .bar{max-width:1360px;margin:0 auto;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  .bar>div{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+  #lamp{width:14px;height:14px;border-radius:50%;background:#9ca3af;flex-shrink:0}
+  #stateText{font-size:18px;line-height:26px;font-weight:700;color:var(--on-s)}
+  .chip{display:inline-flex;align-items:center;padding:2px 10px;border-radius:6px;background:var(--s);border:1px solid var(--outline-var);color:var(--on-s)}
+  .legend{display:flex;align-items:center;gap:6px;color:var(--on-s-var)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%}
+  .bg-ok{background:var(--ok)}.bg-ng{background:var(--ng)}.bg-co{background:var(--co)}.bg-re{background:var(--re)}
+
+  main{max-width:1360px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:24px}
+  .card{background:var(--surface);border:1px solid var(--outline-var);border-radius:8px;padding:16px;box-shadow:var(--shadow)}
+  .card-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--outline-var)}
+  h2{font-size:15px;line-height:22px;font-weight:700;margin:0;color:var(--on-s)}
+  .sec-title{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+  .stack{display:flex;flex-direction:column;gap:12px}
+
+  /* 버튼 */
+  button{font:inherit;font-size:12px;font-weight:600;line-height:16px;padding:8px 12px;border-radius:6px;cursor:pointer;
+         background:var(--s-low);color:var(--on-s);border:1px solid var(--outline-var);transition:background .1s ease-out,opacity .1s ease-out}
+  button:hover{background:var(--s-high)}
+  button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+  button.primary:hover,button.danger:hover{opacity:.9}
+  button.danger{background:var(--ng);border-color:var(--ng);color:var(--on-solid)}
+  button.big{font-size:14px;line-height:20px;font-weight:700;padding:12px 22px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  button svg{width:18px;height:18px;flex-shrink:0}
+  .btns{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+  /* 배지 */
+  .badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:6px;font-size:12px;line-height:16px;font-weight:600;
+         background:var(--s);color:var(--on-s);white-space:nowrap}
+  .t-ok{background:var(--ok-bg);color:var(--on-ok-bg)}.t-ng{background:var(--ng-bg);color:var(--on-ng-bg)}
+  .t-co{background:var(--co-bg);color:var(--on-co-bg)}.t-re{background:var(--re-bg);color:var(--on-re-bg)}
+  .c-OK{color:var(--ok)}.c-NG{color:var(--ng)}.c-CO{color:var(--co)}.c-RE{color:var(--re)}
+
+  /* 실시간 화면 + 최근 판정 */
+  .live-row{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:stretch}
+  @media (min-width:1024px){.live-row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}}
+  .card,.live-row>*,.stats>*,.gallery>*,main>*,#lineSection>*{min-width:0;max-width:100%}
+  html,body{overflow-x:hidden}
+  #liveWrap{position:relative;line-height:0;background:#0b1416;border-radius:6px;overflow:hidden;border:1px solid var(--outline-var);touch-action:none;aspect-ratio:16/9}
+  #live{width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none}
+  #roiBox{position:absolute;border:2px dashed var(--roi);display:none;pointer-events:none}
+  #liveWrap.drawing{cursor:crosshair;outline:3px solid var(--roi)}
+  .infobar{margin-top:12px;background:var(--s-low);border:1px solid var(--outline-var);border-radius:6px;padding:8px 12px;font-size:13px;line-height:19px;color:var(--on-s)}
+  .judge{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:center}
+  @media (min-width:640px){.judge{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+  #phoneUrl,.infobar{overflow-wrap:anywhere}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .judge-img{aspect-ratio:1;width:100%;max-width:220px;margin:0 auto;background:var(--s);border:1px solid var(--outline-var);border-radius:6px;overflow:hidden}
+  .judge-img img{width:100%;height:100%;object-fit:contain;display:block}
+  .judge-img img:not([src]){visibility:hidden}
+  .code{font-size:40px;line-height:44px;font-weight:800;letter-spacing:-.5px;color:var(--on-s)}
+  #lastCls{font-size:18px;line-height:26px;font-weight:700;margin:6px 0;color:var(--on-s)}
+  #lastConf{font-size:24px;line-height:32px;font-weight:700;color:var(--on-s)}
+  .models{display:grid;grid-template-columns:1fr;gap:10px;margin-top:16px;padding-top:12px;border-top:1px solid var(--outline-var)}
+  @media (min-width:640px){.models{grid-template-columns:1fr 1fr}}
+  .box{background:var(--s-low);border:1px solid var(--outline-var);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:2px}
+  .box b{font-size:15px;line-height:22px;color:var(--on-s)}
+
+  /* 조작 패널 */
+  .lockbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--s-low);border:1px solid var(--outline-var);border-radius:6px;padding:6px 12px}
+  .lockbox button{padding:4px 10px;background:var(--surface)}
+  .ctl-main{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  #ctlMsg{display:flex;align-items:center;gap:8px;border-radius:6px;padding:8px 12px;font-size:13px;line-height:18px;
+          background:var(--s-low);border:1px solid var(--outline-var);color:var(--on-s)}
+  #ctlMsg:empty{display:none}
+  #ctlMsg.t-re{border-color:var(--re)}#ctlMsg.t-ng{border-color:var(--ng)}#ctlMsg.t-ok{border-color:var(--ok)}
+  .sim{border-top:1px dashed var(--outline-var);padding-top:12px}
+  @media (max-width:639px){.ctl-main .btns:first-child{width:100%}.ctl-main .btns:first-child button{width:100%}}
+
+  /* 휴대폰 카메라 */
+  #phoneQr{width:180px;height:180px;background:#fff;border-radius:6px;border:1px solid var(--outline-var)}
+  .steps{flex:1;min-width:220px;font-size:13px;line-height:21px;color:var(--on-s-var)}
+  .steps b{color:var(--on-s)}
+  select{font:inherit;font-size:13px;padding:4px 8px;border-radius:6px;border:1px solid var(--outline-var);background:var(--surface);color:var(--on-s)}
+
+  /* 집계 카드 */
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media (min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
+  .stat{display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:16px}
+  .stat header{display:flex;align-items:center;justify-content:space-between;gap:8px;position:static;background:none;border:0;color:var(--on-s-var)}
+  .stat .dot{width:10px;height:10px}
+  .v{font-size:40px;line-height:44px;font-weight:800;letter-spacing:-.5px;color:var(--on-s);font-variant-numeric:tabular-nums}
+  .unit{font-size:13px;color:var(--on-s-var);margin-left:4px}
+  .stat-foot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+  @media (max-width:639px){.v,.code{font-size:28px;line-height:32px}}
+
+  /* 갤러리 */
+  .gallery{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  @media (min-width:640px){.gallery{grid-template-columns:repeat(3,1fr)}}
+  @media (min-width:1024px){.gallery{grid-template-columns:repeat(6,1fr)}}
+  .shot{border:1px solid var(--outline-var);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--surface);box-shadow:var(--shadow);font-size:12.5px}
+  .shot.k-OK{background:var(--ok-bg);color:var(--on-ok-bg)}.shot.k-NG{background:var(--ng-bg);color:var(--on-ng-bg)}
+  .shot.k-CO{background:var(--co-bg);color:var(--on-co-bg)}.shot.k-RE{background:var(--re-bg);color:var(--on-re-bg)}
+  .shot.wrong{border:2px solid var(--ng);padding:9px}
+  .shot .top{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .shot .tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;color:var(--on-solid)}
+  .shot .ph{display:block;aspect-ratio:1;background:var(--surface);border:1px solid var(--outline-var);border-radius:6px;overflow:hidden}
+  .shot img{width:100%;height:100%;object-fit:contain;display:block}
+  .shot select{width:100%}
+  .shot .meta{opacity:.85}
+  .check{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px}
+  .check input{accent-color:var(--primary);width:16px;height:16px}
+
+  /* 표 */
+  .tablewrap{overflow-x:auto;border:1px solid var(--outline-var);border-radius:8px;background:var(--surface);box-shadow:var(--shadow)}
+  table{width:100%;border-collapse:collapse;text-align:left;min-width:600px}
+  thead{background:var(--s-low)}
+  th{padding:10px 16px;font-size:12px;line-height:16px;font-weight:600;color:var(--on-s-var);border-bottom:1px solid var(--outline-var)}
+  td{padding:10px 16px;font-size:13px;line-height:18px;color:var(--on-s);border-bottom:1px solid var(--outline-var);vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  td.t{color:var(--on-s-var);font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.empty{color:var(--on-s-var);text-align:center}
+
+  /* 모바일 하단 정지 바 */
+  #holdBar{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--surface);border-top:1px solid var(--outline-var);padding:12px}
+  #holdBar button{width:100%}
+  @media (min-width:768px){#holdBar{display:none!important}}
+  @media (max-width:767px){body.has-holdbar main{padding-bottom:96px}}
+
+  /* 출발 확인 창 */
+  #startModal{position:fixed;inset:0;z-index:50;background:rgba(15,36,34,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+  #startModal .card{width:100%;max-width:440px;padding:24px;display:flex;flex-direction:column;gap:16px}
+  #startModal h3{font-size:18px;line-height:26px;margin:0;color:var(--on-s)}
+  #startModal p{margin:0}
 </style>
 </head>
 <body>
 <header>
-  <div id="lamp"></div>
-  <h1>페트병 선별 라인</h1>
-  <span id="stateText">연결 대기</span>
-  <span class="l" id="modeText"></span>
+  <div class="bar">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span id="lamp" role="status" aria-label="라인 상태"></span>
+        <span id="stateText">연결 대기</span>
+      </div>
+      <span class="chip lbl num hide" id="modeText"></span>
+      <span class="legend sm" aria-hidden="true">
+        <span class="dot bg-ok"></span>자동 운전 / <span class="dot bg-re"></span>접근 경고 / <span class="dot bg-ng"></span>정지
+      </span>
+    </div>
+    <div>
+      <span class="sm muted" id="who"></span>
+      <button id="themeBtn" title="밝은 화면 / 어두운 화면 바꾸기" aria-label="화면 테마 바꾸기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button id="logoutBtn" class="hide" style="display:inline-flex;align-items:center;gap:6px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:16px;height:16px"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        로그아웃
+      </button>
+    </div>
+  </div>
 </header>
+
 <main>
   <!-- 실시간 화면 + 최근 판정 (python -m app 으로 실행했을 때) -->
-  <section id="lineSection" class="hide">
-    <div class="two">
+  <section id="lineSection" class="hide stack" style="gap:16px">
+    <div class="live-row">
       <div class="card">
-        <h3>실시간 화면 <span class="l" id="visionInfo"></span></h3>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+          <h2>실시간 카메라 화면</h2>
+          <span class="lbl muted num" id="visionInfo"></span>
+        </div>
         <div id="liveWrap"><img id="live" alt="웹캠 화면" draggable="false"><div id="roiBox"></div></div>
-        <div class="msg" id="visionMsg"></div>
+        <div class="infobar" id="visionMsg"></div>
       </div>
-      <div class="card">
-        <h3>최근 판정</h3>
-        <img id="lastImg" alt="최근 판정 사진">
-        <div style="margin-top:8px"><span class="code" id="lastCode">-</span> <span id="lastCls"></span></div>
-        <div class="l" id="lastMeta">아직 판정한 병이 없습니다</div>
-      </div>
+
+      <aside class="card" style="display:flex;flex-direction:column">
+        <div class="card-head">
+          <h2>최근 판정</h2>
+          <span class="sm muted num" id="lastWhen"></span>
+        </div>
+        <div class="judge">
+          <div class="judge-img admin-only"><img id="lastImg" alt="최근 판정 사진"></div>
+          <div>
+            <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+              <span class="code num" id="lastCode">-</span>
+              <span class="badge hide" id="lastBadge"></span>
+            </div>
+            <div id="lastCls"></div>
+            <div style="display:flex;align-items:baseline;gap:8px" id="lastConfRow" class="hide">
+              <span class="lbl muted">종합 신뢰도</span><span id="lastConf" class="num"></span>
+            </div>
+            <div class="sm muted" id="lastMeta" style="margin-top:4px">아직 판정한 병이 없습니다</div>
+          </div>
+        </div>
+        <div class="models hide" id="modelBoxes">
+          <div class="box"><span class="lbl muted">색 모델 결과</span><b class="num" id="colorRes">-</b></div>
+          <div class="box"><span class="lbl muted">라벨 모델 결과</span><b class="num" id="labelRes">-</b></div>
+        </div>
+      </aside>
     </div>
 
-    <div class="card hide" id="phoneCard" style="margin-top:12px">
-      <h3>휴대폰 카메라 <span class="pill" id="phonePill">-</span></h3>
-      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start">
-        <img id="phoneQr" alt="휴대폰 접속 QR" style="width:180px;height:180px;background:#fff;border-radius:6px">
-        <div class="msg" style="flex:1;min-width:220px;margin-top:0">
+    <div class="card hide" id="phoneCard">
+      <div class="card-head">
+        <div style="display:flex;align-items:center;gap:10px"><h2>휴대폰 카메라</h2><span class="badge" id="phonePill">-</span></div>
+      </div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+        <img id="phoneQr" alt="휴대폰 접속 QR">
+        <div class="steps">
           1. 휴대폰을 노트북과 <b>같은 와이파이</b>에 연결하고 QR을 찍습니다.<br>
           2. "안전하지 않음" 경고가 뜨면 <b>고급 → 계속</b> (노트북이 만든 시험용 인증서).<br>
           3. "카메라 켜고 보내기" → 카메라 허용. 휴대폰은 거치대에 <b>고정</b>하세요.<br>
           4. 화면이 들어오면 벨트를 비우고 돌린 채로 "빈 벨트 기준 만들기".<br>
-          <select id="phoneUrlSel" class="hide" style="margin-top:6px;font:inherit;font-size:12.5px"></select>
-          <div id="phoneUrl" style="word-break:break-all;margin-top:4px"></div>
+          <select id="phoneUrlSel" class="hide" style="margin-top:6px"></select>
+          <div id="phoneUrl" class="num" style="word-break:break-all;margin-top:4px;color:var(--on-s)"></div>
         </div>
       </div>
     </div>
 
-    <div class="card" style="margin-top:12px">
-      <h3>시험 조작</h3>
-      <div>벨트 <span class="pill" id="beltPill">-</span> <span class="l" id="beltInfo"></span>
-        · 진행 <span class="pill" id="linePill">-</span></div>
-      <div class="btns" id="simBtns">
-        <button class="primary" data-act="reset" title="가상 벨트의 리셋 버튼 (모드 1일 때만 출발)">리셋 버튼 (출발)</button>
-        <button data-act="mode" data-mode="1">모드 1 자동</button>
-        <button data-act="mode" data-mode="2">모드 2 일시 정지</button>
-        <button data-act="mode" data-mode="3">모드 3 점검 잠금</button>
+    <!-- 조작 패널 (관리자만) -->
+    <section class="card admin-only stack" id="ctlCard" aria-label="관리자 라인 조작 패널" style="gap:16px">
+      <div class="card-head" style="margin-bottom:0">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+          <h2 style="margin-right:4px">조작 패널</h2>
+          <span class="badge" id="beltPill" role="status">-</span>
+          <span class="sm muted" id="beltInfo"></span>
+          <span class="sm muted">· 진행 단계: <b style="color:var(--on-s)" id="linePill">-</b></span>
+        </div>
+        <div class="lockbox hide" id="lockBox">
+          <span class="sm num" id="ctlLock"></span>
+          <button id="releaseBtn" class="hide" title="다른 관리자가 바로 조작할 수 있게">조작권 놓기</button>
+        </div>
       </div>
-      <div class="btns">
-        <button class="danger" data-act="hold">정지 (HOLD)</button>
-        <button data-act="baseline" title="벨트를 비우고 돌린 채로 누르면 20초 동안 모아 만들고 10초 확인. 벨트가 멈춰 있으면 지금 화면 1장으로 저장">빈 벨트 기준 만들기</button>
-        <button id="roiBtn">판정 구역 그리기</button>
-        <button data-act="roi-clear">판정 구역 초기화</button>
-        <button id="maskBtn" title="판정 구역 안에서 빈 벨트 기준과 달라진 부분(흰색)을 보여 줌. 파란 테두리는 벨트 띠로 보고 뺀 부분">차이 화면(mask) 보기</button>
-        <button data-act="capture">지금 촬영</button>
+
+      <div class="ctl-main">
+        <div class="btns">
+          <button class="danger big" data-act="hold">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+            정지 (HOLD)
+          </button>
+          <span id="startBtns" class="hide">
+            <button class="primary big" id="startBtn" title="노트북 앞에서만. 우노가 리셋 버튼과 같은 조건(카드·수신호 1, 하트비트 정상, 비상정지 안 눌림)을 확인하고 출발">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:16px;height:16px"><polygon points="6,4 20,12 6,20"/></svg>
+              벨트 출발 (노트북에서만)
+            </button>
+          </span>
+        </div>
+        <div class="btns">
+          <button data-act="baseline" title="벨트를 비우고 돌린 채로 누르면 20초 동안 모아 만들고 10초 확인. 벨트가 멈춰 있으면 지금 화면 1장으로 저장">빈 벨트 기준 만들기</button>
+          <button id="roiBtn">판정 구역 그리기</button>
+          <button data-act="roi-clear">판정 구역 초기화</button>
+          <button id="lineBtn" title="실시간 화면을 눌러 판정선(분홍 세로선)을 정합니다. 병 중심(점)이 이 선을 넘으면 판정">판정선 정하기</button>
+          <button data-act="line-clear" title="판정선을 판정 구역 가운데로">판정선 가운데로</button>
+          <button id="maskBtn" title="판정 구역 안에서 빈 벨트 기준과 달라진 부분(흰색)을 보여 줌. 파란 테두리는 벨트 띠로 보고 뺀 부분">차이 화면(mask) 보기</button>
+          <button data-act="capture">지금 촬영</button>
+        </div>
       </div>
-      <div class="msg" id="ctlMsg"></div>
+
+      <div class="sim hide" id="simBtns">
+        <div class="lbl muted" style="margin-bottom:8px">가상 벨트 (우노 없이 시험)</div>
+        <div class="btns">
+          <button class="primary" data-act="reset" title="가상 벨트의 리셋 버튼 (모드 1일 때만 출발)">리셋 버튼 (출발)</button>
+          <button data-act="mode" data-mode="1">모드 1 자동</button>
+          <button data-act="mode" data-mode="2">모드 2 일시 정지</button>
+          <button data-act="mode" data-mode="3">모드 3 점검 잠금</button>
+        </div>
+      </div>
+
+      <div id="ctlMsg" role="status" aria-live="polite"></div>
+    </section>
+  </section>
+
+  <section aria-label="선별 집계 현황">
+    <div class="sec-title"><h2>집계 현황</h2><span class="sm muted num" id="sinceText"></span>
+      <span style="margin-left:auto;display:flex;gap:8px" class="admin-only">
+        <button id="statsRestoreBtn" class="hide" title="초기화 전부터 다시 셉니다">되돌리기</button>
+        <button id="statsResetBtn" title="기록·사진·정답은 지우지 않고, 지금부터 집계와 최근 이벤트를 다시 셉니다 (되돌리기 가능)">집계 초기화</button>
+      </span></div>
+    <div class="stats">
+      <article class="card stat"><header><span class="lbl">적합 (OK)</span><span class="dot bg-ok"></span></header>
+        <div><span class="v c-OK" id="ok">0</span><span class="unit">병</span></div></article>
+      <article class="card stat"><header><span class="lbl">부적합 (NG)</span><span class="dot bg-ng"></span></header>
+        <div><span class="v c-NG" id="ng">0</span><span class="unit">병</span></div></article>
+      <article class="card stat"><header><span class="lbl">기타 (CO)</span><span class="dot bg-co"></span></header>
+        <div><span class="v c-CO" id="co">0</span><span class="unit">병</span></div></article>
+      <article class="card stat"><header><span class="lbl">재검사 (RE)</span><span class="dot bg-re"></span></header>
+        <div class="stat-foot"><div><span class="v c-RE" id="re">0</span><span class="unit">병</span></div>
+          <span class="lbl c-RE num">재검사율 <span id="rr">0%</span></span></div></article>
+      <article class="card stat"><header><span class="lbl">정지 횟수</span></header>
+        <div><span class="v" id="stops">0</span><span class="unit">회</span></div></article>
+      <article class="card stat"><header><span class="lbl">아차사고 (경고 + 정지)</span></header>
+        <div><span class="v c-RE" id="nearMiss">0</span><span class="unit">건</span></div></article>
+      <article class="card stat"><header><span class="lbl">판정한 병 수</span></header>
+        <div><span class="v" id="total">0</span><span class="unit">병</span></div></article>
+      <article class="card stat"><header><span class="lbl">정답 확인 / 틀린 판정</span></header>
+        <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
+          <span class="v" id="labeled">0</span><span class="muted" style="font-size:24px;font-weight:700">/</span><span class="v c-NG" id="wrong">0</span>
+        </div><span class="lbl muted num">촬영 사진 전체 <span id="capTotal">0</span>장</span></article>
     </div>
   </section>
 
-  <h2>집계</h2>
-  <div class="grid">
-    <div class="card"><div class="v" id="ok">0</div><div class="l">투명 적합 (OK)</div></div>
-    <div class="card"><div class="v" id="ng">0</div><div class="l">부적합 (NG)</div></div>
-    <div class="card"><div class="v" id="co">0</div><div class="l">기타 (CO)</div></div>
-    <div class="card"><div class="v" id="re">0</div><div class="l">재검사 (RE) · <span id="rr">0%</span></div></div>
-  </div>
-  <div class="grid" style="margin-top:12px">
-    <div class="card"><div class="v" id="stops">0</div><div class="l">정지</div></div>
-    <div class="card"><div class="v" id="nearMiss">0</div><div class="l">아차사고 (경고 + 정지)</div></div>
-    <div class="card"><div class="v" id="total">0</div><div class="l">판정한 병</div></div>
-    <div class="card"><div class="v" id="labeled">0</div><div class="l">정답 확인한 사진 · 틀린 판정 <span id="wrong">0</span></div></div>
-  </div>
+  <section class="card admin-only" aria-label="촬영 사진 갤러리">
+    <div class="card-head">
+      <div style="display:flex;align-items:center;gap:12px"><h2>촬영 사진 (재학습용)</h2><span class="sm muted num" id="galleryCount"></span></div>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+        <label class="check"><input type="checkbox" id="onlyUnlabeled"> 정답 안 단 것만</label>
+        <a class="lbl" href="/api/captures.csv" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:16px;height:16px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          정답 단 목록 내려받기 (manifest CSV)</a>
+      </div>
+    </div>
+    <div class="sm muted" style="margin-bottom:12px">사진은 <code>data/captures/</code>에 저장됩니다. 정답을 고르면 나중에 벨트 사진(W)으로 미세조정할 때 씁니다. 흐리거나 잘린 사진은 "학습에서 빼기". 빨간 테두리 = 정답과 다른 판정.</div>
+    <div class="gallery" id="gallery"></div>
+  </section>
 
-  <h2>촬영 사진 (재학습용)
-    <label class="l" style="font-weight:400;margin-left:8px"><input type="checkbox" id="onlyUnlabeled"> 정답 안 단 것만</label>
-    <a class="l" href="/api/captures.csv" style="margin-left:8px">정답 단 목록 내려받기 (manifest CSV)</a></h2>
-  <div class="msg" style="margin-top:0">사진은 <code>data/captures/</code>에 저장됩니다. 정답을 고르면 나중에 벨트 사진(W)으로 미세조정할 때 씁니다. 흐리거나 잘린 사진은 "학습에서 빼기".</div>
-  <div class="gallery" id="gallery" style="margin-top:8px"></div>
+  <section aria-label="최근 이벤트">
+    <div class="sec-title"><h2>최근 이벤트</h2></div>
+    <div class="tablewrap"><table><thead><tr><th>시각</th><th>종류</th><th>병 번호</th><th>내용</th></tr></thead><tbody id="events"></tbody></table></div>
+  </section>
 
-  <h2>최근 이벤트</h2>
-  <table><thead><tr><th>시각</th><th>종류</th><th>병</th><th>내용</th></tr></thead><tbody id="events"></tbody></table>
+  <section class="admin-only" id="auditSection" aria-label="접속 및 조작 기록">
+    <div class="sec-title"><h2>접속·조작 기록</h2><span class="sm muted">관리자만 보임 · 비밀번호는 기록하지 않음</span></div>
+    <div class="tablewrap"><table style="min-width:700px"><thead><tr><th>시각</th><th>계정</th><th>역할</th><th>주소</th><th>동작</th><th>결과</th></tr></thead><tbody id="audit"></tbody></table></div>
+  </section>
 </main>
+
+<!-- 모바일 하단 고정 정지 버튼 (관리자, 라인 실행 중일 때) -->
+<div id="holdBar" class="hide">
+  <button class="danger big" data-act="hold">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+    정지 (HOLD)
+  </button>
+</div>
+
+<!-- 벨트 출발 안전 확인 창 -->
+<div id="startModal" class="hide" role="dialog" aria-modal="true" aria-labelledby="startModalTitle">
+  <div class="card">
+    <h3 id="startModalTitle">벨트 주변에 사람·손이 없는지 확인했나요?</h3>
+    <p class="sm muted">벨트 출발은 노트북 앞에서만 할 수 있습니다. 우노가 모드 1·하트비트·비상정지를 다시 확인한 뒤 출발합니다.</p>
+    <div class="btns" style="justify-content:flex-end;padding-top:8px">
+      <button id="cancelStartBtn">취소</button>
+      <button class="primary" id="confirmStartBtn">안전 확인 · 벨트 출발</button>
+    </div>
+  </div>
+</div>
+
 <script>
-const COLORS={AUTO:"#2e7d5a",WARN:"#d4a017",PAUSE:"#b42318",LOCKOUT:"#b42318",STOP:"#b42318"};
+const LAMP={AUTO:"var(--ok)",WARN:"var(--re)",PAUSE:"var(--ng)",LOCKOUT:"var(--ng)",STOP:"var(--ng)"};
 const NAMES={AUTO:"자동 운전",WARN:"접근 경고",PAUSE:"일시 정지",LOCKOUT:"점검 잠금",STOP:"위험 정지"};
+const MODE_NAMES={1:"자동",2:"일시 정지",3:"점검 잠금"};
 const LINE_NAMES={IDLE:"병 기다림",SETTLE:"멈추는 중",CAPTURE:"촬영·판정",WAIT_ACK:"게이트웨이 응답 대기",
   RESUME_WAIT:"곧 출발",LEAVE:"병이 빠지길 기다림"};
-const DETECT_NAMES={NO_BASELINE:"빈 벨트 기준 없음",LEARNING:"빈 벨트 기준 만드는 중",EMPTY:"비어 있음",EDGE:"가장자리에 걸침",INSIDE:"완전히 들어옴"};
+const DETECT_NAMES={NO_BASELINE:"빈 벨트 기준 없음",LEARNING:"빈 벨트 기준 만드는 중",EMPTY:"비어 있음",EDGE:"가장자리에 걸침",
+  APPROACH:"판정선으로 오는 중",INSIDE:"판정 위치"};
 const LATCH_NAMES={POWERON:"전원 켬",HB:"하트비트 끊김",MODE:"모드 정지·잠금",ESTOP:"비상정지",HOLD:"HOLD",IR:"IR 커튼"};
+const REFUSE_NAMES={"no heartbeat":"micro:bit 하트비트 없음 (게이트웨이·손 3 확인)","estop pressed":"비상정지 버튼이 눌려 있음",
+  "ir curtain":"IR 커튼에 무언가 있음","mode not 1":"모드가 1(자동)이 아님 → 카드·수신호 1 먼저","not latched":"이미 돌고 있음",
+  "test mode":"우노 시험 모드(T)에서는 리셋 버튼으로만"};
 const CLASS_NAMES={clear_nolabel:"투명·라벨 없음",clear_label:"투명·라벨 있음",color_nolabel:"유색·라벨 없음",color_label:"유색·라벨 있음"};
+const CODE_WORD={OK:"적합",NG:"부적합",CO:"기타",RE:"재검사"};
+const CODE_TONE={OK:"t-ok",NG:"t-ng",CO:"t-co",RE:"t-re"};
+const RUN_TONE={RUN:"t-ok",STOP:"t-ng",WARN:"t-re",PAUSE:"t-re"};
+const EVENT_TONE={RUN:"t-ok",CLEAR:"t-ok",WARN:"t-re",STOP:"t-ng",ERROR:"t-ng"};
 const $=id=>document.getElementById(id);
 const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const capUrl=p=>"/captures/"+String(p).split("/").map(encodeURIComponent).join("/");
+const pct=(x,d=1)=>x==null?"":(x*100).toFixed(d)+"%";
 let lineOn=false, vinfo=null, previewMs=250;
 
+// ---------- 밝은/어두운 화면 (이 브라우저에만 기억) ----------
+(function(){
+  let t=null;try{t=localStorage.getItem("theme");}catch(e){}
+  if(t==="dark"||t==="light") document.documentElement.dataset.theme=t;
+  $("themeBtn").addEventListener("click",()=>{
+    const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==="dark"
+      :matchMedia("(prefers-color-scheme: dark)").matches;
+    const next=dark?"light":"dark";
+    document.documentElement.dataset.theme=next;
+    try{localStorage.setItem("theme",next);}catch(e){}
+  });
+})();
+
+// 조작 결과 한 줄. tone: "" 보통, "ok", "re"(주의), "ng"(실패)
+function say(text,tone){const m=$("ctlMsg");m.textContent=text||"";m.className=tone?"t-"+tone:"";}
+
+// 로그인이 풀리면(401) 로그인 화면으로. POST에는 우리 화면이라는 표시(X-Requested-With)를 붙임
+function gone(r){if(r.status===401){location.replace("/login");throw new Error("로그인이 필요합니다");}}
+async function get(url){
+  const r=await fetch(url,{credentials:"same-origin"});gone(r);
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.detail||r.statusText);
+  return j;
+}
 async function post(url,body){
-  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const r=await fetch(url,{method:"POST",credentials:"same-origin",
+    headers:{"Content-Type":"application/json","X-Requested-With":"pet-dashboard"},body:JSON.stringify(body||{})});
+  gone(r);
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(j.detail||r.statusText);
   return j;
 }
 
+// ---------- 계정 (관리자 / 일반) ----------
+let ME={role:"admin",viewer_live:true,login:false}, isAdmin=true;
+async function loadMe(){
+  ME=await get("/api/auth/me");isAdmin=ME.role==="admin";
+  document.querySelectorAll(".admin-only").forEach(e=>e.classList.toggle("hide",!isAdmin));
+  $("who").innerHTML=ME.local?"노트북(로컬) · <b>관리자</b>":`${esc(ME.email)} · <b>${isAdmin?"관리자":"일반 (보기만)"}</b>`;
+  $("logoutBtn").classList.toggle("hide",!ME.login||ME.local);
+  showHoldBar();
+  showControl(ME.control);
+}
+function showControl(c){
+  if(!isAdmin) return;
+  $("lockBox").classList.toggle("hide",!c);
+  $("ctlLock").textContent=c?(c.mine?`내가 조작 중 (${c.left_s}초 뒤 풀림)`:`${c.email}님이 조작 중 (${c.left_s}초 뒤 풀림, 정지는 언제나 가능)`):"";
+  $("releaseBtn").classList.toggle("hide",!(c&&c.mine));
+}
+function showHoldBar(){
+  const on=isAdmin&&lineOn;
+  $("holdBar").classList.toggle("hide",!on);
+  document.body.classList.toggle("has-holdbar",on);
+}
+
+// ---------- 벨트 출발 (노트북에서만, 안전 확인 창) ----------
+$("startBtn").addEventListener("click",()=>{$("startModal").classList.remove("hide");$("cancelStartBtn").focus();});
+$("cancelStartBtn").addEventListener("click",()=>$("startModal").classList.add("hide"));
+$("startModal").addEventListener("keydown",ev=>{if(ev.key==="Escape")$("startModal").classList.add("hide");});
+$("confirmStartBtn").addEventListener("click",async()=>{
+  $("startModal").classList.add("hide");
+  try{await post("/api/line/reset");say("출발 요청을 보냈습니다 (우노가 조건을 확인 중)","");}
+  catch(e){say("안 됨: "+e.message,"ng");}
+  refreshLine();
+});
+$("statsResetBtn").addEventListener("click",async()=>{
+  if(!confirm("집계와 최근 이벤트를 0부터 다시 셀까요?\n(기록·사진·정답은 지워지지 않고, '되돌리기'로 복구할 수 있습니다)")) return;
+  try{await post("/api/stats/reset");}catch(e){alert("안 됨: "+e.message);}
+  refresh();
+});
+$("statsRestoreBtn").addEventListener("click",async()=>{
+  try{await post("/api/stats/restore");}catch(e){alert("안 됨: "+e.message);}
+  refresh();
+});
+$("logoutBtn").addEventListener("click",async()=>{try{await post("/api/auth/logout");}catch(e){}location.replace("/login");});
+$("releaseBtn").addEventListener("click",async()=>{try{await post("/api/auth/control/release");}catch(e){}loadMe();});
+async function refreshAudit(){
+  if(!isAdmin) return;
+  try{
+    const rows=await get("/api/audit?limit=20");
+    $("audit").innerHTML=rows.length?rows.map(a=>`<tr><td class="t">${esc((a.ts||"").slice(5,10))} ${esc((a.ts||"").slice(11,19))}</td><td>${esc(a.email)}</td><td>${esc(a.role)}</td><td class="t">${esc(a.ip)}</td><td>${esc(a.action)}</td><td><span class="badge ${a.ok?"t-ok":"t-ng"}">${a.ok?"성공":"실패"}${a.detail?" · "+esc(a.detail):""}</span></td></tr>`).join("")
+      :`<tr><td colspan="6" class="empty">기록이 없습니다</td></tr>`;
+  }catch(e){}
+}
+
 // ---------- 집계·이벤트 ----------
+function eventText(e){
+  const p=e.payload||{};
+  if(e.type==="JUDGMENT"&&p.code) return `${p.code} (${CLASS_NAMES[p.cls]||p.cls||"-"})${p.conf!=null?" · 신뢰도 "+pct(p.conf):""}`;
+  return JSON.stringify(p).slice(0,110);
+}
+function eventTone(e){
+  if(e.type==="JUDGMENT") return CODE_TONE[(e.payload||{}).code]||"";
+  return EVENT_TONE[e.type]||"";
+}
 async function refresh(){
   try{
-    const s=await (await fetch("/api/summary")).json();
+    const s=await get("/api/summary");
     $("ok").textContent=s.bins.OK;$("ng").textContent=s.bins.NG;$("co").textContent=s.bins.CO;$("re").textContent=s.bins.RE;
     $("rr").textContent=(s.recheck_rate*100).toFixed(1)+"%";$("stops").textContent=s.stops;$("nearMiss").textContent=s.near_miss;$("total").textContent=s.total;
-    $("labeled").textContent=`${s.captures.labeled} / ${s.captures.total}`;$("wrong").textContent=s.captures.wrong;
+    $("labeled").textContent=s.captures.labeled;$("capTotal").textContent=s.captures.total;
+    $("wrong").textContent=s.captures.wrong;
+    $("sinceText").textContent=s.since?`${(s.since.ts||"").slice(5,10)} ${(s.since.ts||"").slice(11,16)}부터 집계`:"";
+    $("statsRestoreBtn").classList.toggle("hide",!s.since);
     const st=s.state||{};const key=st.state||"";
-    $("lamp").style.background=st.run==="STOP"?COLORS.STOP:(COLORS[key]||"#9ca3af");
-    $("stateText").textContent=st.run==="STOP"?"벨트 정지":(NAMES[key]||"상태 없음");
-    $("modeText").textContent=st.mode?`모드 ${st.mode} · 벨트 ${st.run}`:"";
-    if(s.line && !lineOn){lineOn=true;$("lineSection").classList.remove("hide");loadLive();}
-    const ev=await (await fetch("/api/events?limit=20")).json();
-    $("events").innerHTML=ev.map(e=>`<tr><td>${esc((e.ts||"").slice(11,19))}</td><td class="${esc(e.type)}">${esc(e.type)}</td><td>${e.bottle??""}</td><td>${esc(JSON.stringify(e.payload).slice(0,110))}</td></tr>`).join("");
-  }catch(err){$("stateText").textContent="대시보드 서버 연결 안 됨";}
+    const stopped=st.run==="STOP";
+    $("lamp").style.background=stopped?LAMP.STOP:(LAMP[key]||"#9ca3af");
+    $("stateText").textContent=stopped?"벨트 정지":(NAMES[key]||"상태 없음");
+    $("lamp").setAttribute("aria-label",$("stateText").textContent);
+    $("modeText").classList.toggle("hide",!st.mode);
+    $("modeText").textContent=st.mode?`모드 ${st.mode} (${MODE_NAMES[st.mode]||"-"}) · 벨트 ${st.run}`:"";
+    if(s.line && !lineOn){lineOn=true;$("lineSection").classList.remove("hide");showHoldBar();
+      if(isAdmin||ME.viewer_live) loadLive(); else $("visionMsg").textContent="실시간 화면은 관리자만 볼 수 있습니다";}
+    const ev=await get("/api/events?limit=20");
+    $("events").innerHTML=ev.length?ev.map(e=>`<tr><td class="t">${esc((e.ts||"").slice(11,19))}</td><td><span class="badge ${eventTone(e)}">${esc(e.type)}</span></td><td class="t">${e.bottle!=null?"#"+esc(e.bottle):"-"}</td><td>${esc(eventText(e))}</td></tr>`).join("")
+      :`<tr><td colspan="4" class="empty">아직 이벤트가 없습니다</td></tr>`;
+  }catch(err){$("stateText").textContent="대시보드 서버 연결 안 됨";$("lamp").style.background="#9ca3af";}
 }
 
 // ---------- 라인 상태 ----------
 async function refreshLine(){
   if(!lineOn) return;
   try{
-    const s=await (await fetch("/api/line")).json();
+    const s=await get("/api/line");
     vinfo=s.vision;
     const b=s.belt;
-    $("beltPill").textContent=b.run;$("beltPill").className="pill "+b.run;
-    $("beltInfo").textContent=(b.sim?"가상 벨트":"실제 우노")+(b.mode?` · 모드 ${b.mode}`:"")+(b.latch?` · 잠김: ${LATCH_NAMES[b.latch]||b.latch}`:"");
+    $("beltPill").textContent=b.run;$("beltPill").className="badge "+(RUN_TONE[b.run]||"");
+    $("beltInfo").textContent=(b.sim?"가상 벨트":"실제 우노")+(b.mode?` · 모드 ${b.mode}`:"")+(b.latch?` · 잠김 원인: ${LATCH_NAMES[b.latch]||b.latch}`:"");
     $("linePill").textContent=LINE_NAMES[s.line]||s.line;
-    $("simBtns").classList.toggle("hide",!b.sim);
-    $("visionInfo").textContent=`${vinfo.mock?"모의 화면":vinfo.source} · ${vinfo.width}×${vinfo.height} · ${vinfo.model||""}`;
-    let m=`감지: ${DETECT_NAMES[vinfo.detect]||vinfo.detect}`;
+    $("simBtns").classList.toggle("hide",!b.sim||!isAdmin);
+    $("startBtns").classList.toggle("hide",b.sim||!isAdmin||!ME.local||!ME.local_start||b.run!=="STOP");
+    if(b.reset_refused) $("beltInfo").textContent+=" · 출발 거절: "+(REFUSE_NAMES[b.reset_refused]||b.reset_refused);
+    $("visionInfo").textContent=`${vinfo.mock?"모의 화면":vinfo.source} · ${vinfo.width}×${vinfo.height}${vinfo.model?" · "+vinfo.model:""}`;
+    let m=`감지 상태: ${DETECT_NAMES[vinfo.detect]||vinfo.detect}`;
     if(!vinfo.baseline && !vinfo.learning) m+=" — 벨트를 비우고 돌린 채로 '빈 벨트 기준 만들기'를 누르세요";
     const L=vinfo.learning, C=vinfo.baseline_check;
     if(L) m+=L.phase==="collect"?` — 모으는 중 ${L.frames}장, ${L.left_s}초 남음 (벨트 위에 아무것도 두지 마세요)`:` — 확인 중, ${L.left_s}초 남음`;
@@ -192,7 +548,8 @@ async function refreshLine(){
       :(C.false?` · ⚠ 기준 확인에서 오감지 ${C.false}/${C.frames}: 조명·그림자를 확인하고 다시 만드세요`
       :` · ⚠ 모으는 동안 물체가 ${C.excluded}/${C.collected}장에 찍힘: 벨트를 비우고 다시 만드세요`);
     else if(C&&C.kind==="single") m+=" · 기준: 화면 1장 (벨트가 돌 때 다시 만들면 더 정확)";
-    m+=vinfo.roi?` · 판정 구역 [${vinfo.roi.join(", ")}] (settings.yaml vision.roi에 적어 두면 다음에도 씀)`:" · 판정 구역: 화면 전체";
+    m+=vinfo.roi?` · 감지 범위 [${vinfo.roi.join(", ")}] (settings.yaml vision.roi에 적어 두면 다음에도 씀)`:" · 감지 범위: 화면 전체";
+    if(vinfo.trigger==="line") m+=` · 판정선 x=${vinfo.line_x}${vinfo.line_set?" (settings.yaml vision.detect.line_x에 적어 두면 다음에도 씀)":" (구역 가운데)"}`;
     if(b.run==="STOP" && b.sim) m+=b.latch?" · 벨트가 잠겨 있습니다: 모드 1에서 '리셋 버튼'을 누르면 출발":" · 일시 정지(모드 2): 모드 1이 되면 리셋 없이 다시 돕니다";
     if(vinfo.camera==="lost") m+=" · ⚠ 웹캠 끊김: 다시 연결하는 중 (USB를 노트북에 직접 꽂았는지 확인)";
     if(s.error) m+=` · ⚠ ${s.error}`;
@@ -201,12 +558,19 @@ async function refreshLine(){
     showPhone(vinfo.phone);
     const j=s.last;
     if(j){
-      if(j.img) $("lastImg").src=capUrl(j.img);
-      $("lastCode").textContent=j.code;$("lastCode").className="code c-"+j.code;
-      $("lastCls").textContent=`${CLASS_NAMES[j.cls]||j.cls||"-"}`;
+      if(j.img&&isAdmin) $("lastImg").src=capUrl(j.img);
+      $("lastCode").textContent=j.code;$("lastCode").className="code num c-"+j.code;
+      $("lastBadge").textContent=CODE_WORD[j.code]||j.code;$("lastBadge").className="badge "+(CODE_TONE[j.code]||"");
+      $("lastCls").textContent=CLASS_NAMES[j.cls]||j.cls||"-";
+      $("lastConfRow").classList.toggle("hide",j.conf==null);$("lastConf").textContent=pct(j.conf);
+      $("lastWhen").textContent=`병 #${j.id} · ${(j.ts||"").slice(11,19)}`;
+      $("lastMeta").textContent=({CAM:"웹캠 감지",IR:"IR 센서",MANUAL:"수동 촬영"})[j.trigger]||"";
       const d=j.detail;
-      const det=d?` · 색: ${d.color==="clear"?"투명":"유색"} ${(d.color_conf*100).toFixed(0)}% · 라벨: ${d.label==="label"?"있음":"없음"} ${(d.label_conf*100).toFixed(0)}%`:"";
-      $("lastMeta").textContent=`병 ${j.id} · 신뢰도 ${(j.conf*100).toFixed(1)}%${det} · ${(j.ts||"").slice(11,19)} · ${({CAM:"웹캠 감지",IR:"IR 센서",MANUAL:"수동 촬영"})[j.trigger]||""}`;
+      $("modelBoxes").classList.toggle("hide",!d);
+      if(d){
+        $("colorRes").textContent=`${d.color==="clear"?"투명":"유색"} (${pct(d.color_conf)})`;
+        $("labelRes").textContent=`${d.label==="label"?"라벨 있음":"라벨 없음"} (${pct(d.label_conf)})`;
+      }
     }
   }catch(err){$("visionMsg").textContent="라인 상태를 읽지 못했습니다";}
 }
@@ -214,10 +578,11 @@ async function refreshLine(){
 // ---------- 휴대폰 카메라 (python -m app --phone) ----------
 let phoneUrls="";
 function showPhone(ph){
+  if(!isAdmin) ph=null;      // 휴대폰 QR(접속 토큰)은 관리자만
   $("phoneCard").classList.toggle("hide",!ph);
   if(!ph) return;
   $("phonePill").textContent=ph.connected?"연결됨":(ph.frames?"끊김":"접속 기다림");
-  $("phonePill").className="pill "+(ph.connected?"RUN":(ph.frames?"STOP":""));
+  $("phonePill").className="badge "+(ph.connected?"t-ok":(ph.frames?"t-ng":"t-re"));
   const key=JSON.stringify(ph.urls);
   if(key===phoneUrls) return;
   phoneUrls=key;
@@ -243,59 +608,86 @@ document.querySelectorAll("button[data-act]").forEach(btn=>btn.addEventListener(
     let r;
     if(act==="mode") r=await post("/api/line/mode",{mode:Number(btn.dataset.mode)});
     else if(act==="roi-clear") r=await post("/api/line/roi",{roi:null});
+    else if(act==="line-clear") r=await post("/api/line/judge-line",{x:null});
     else r=await post("/api/line/"+act);
-    const msgs={baseline:{LEARNING:"빈 벨트 기준을 만드는 중입니다 (약 30초, 벨트를 비워 두세요)",SINGLE:"벨트가 멈춰 있어 지금 화면 1장으로 저장했습니다"},reset:{OK:"출발했습니다",MODE_NOT_1:"모드가 1(자동)이 아니라서 출발하지 않습니다",NOT_LATCHED:"이미 잠김이 아닙니다"}};
-    $("ctlMsg").textContent=(msgs[act]&&msgs[act][r.result])||"완료: "+btn.textContent;
-  }catch(e){$("ctlMsg").textContent="안 됨: "+e.message;}
-  refreshLine();
+    const msgs={baseline:{LEARNING:["빈 벨트 기준을 만드는 중입니다 (약 30초, 벨트를 비워 두세요)",""],SINGLE:["벨트가 멈춰 있어 지금 화면 1장으로 저장했습니다",""]},
+      reset:{OK:["출발했습니다","ok"],MODE_NOT_1:["출발 거절: 모드가 1(자동)이 아님 → 카드·수신호 1 먼저","re"],NOT_LATCHED:["이미 잠김이 아닙니다","re"]}};
+    const hit=msgs[act]&&msgs[act][r.result];
+    if(hit) say(hit[0],hit[1]); else say("완료: "+btn.textContent.trim(),act==="hold"?"ng":"ok");
+  }catch(e){say("안 됨: "+e.message,"ng");}
+  refreshLine();loadMe();
 }));
 
 // ---------- 차이 화면(mask): 감지 디버그용 ----------
 $("maskBtn").addEventListener("click",async()=>{
   const on=!(vinfo&&vinfo.mask);
   try{await post("/api/line/mask",{on});
-    $("ctlMsg").textContent=on?"차이 화면: 흰색 = 빈 벨트 기준과 달라진 부분, 파란 테두리 = 벨트 띠로 보고 뺀 부분":"차이 화면을 껐습니다";}
-  catch(e){$("ctlMsg").textContent="안 됨: "+e.message;}
+    say(on?"차이 화면: 흰색 = 빈 벨트 기준과 달라진 부분, 파란 테두리 = 벨트 띠로 보고 뺀 부분":"차이 화면을 껐습니다","");}
+  catch(e){say("안 됨: "+e.message,"ng");}
   refreshLine();
 });
 
 // ---------- 판정 구역 그리기 (실시간 화면 위를 끌기) ----------
+// 화면은 object-fit:contain이라 위아래(또는 좌우)에 검은 여백이 생길 수 있음 → 실제 영상 영역 기준으로 환산
 let drawing=false,start=null;
 const wrap=$("liveWrap"),box=$("roiBox");
-$("roiBtn").addEventListener("click",()=>{drawing=!drawing;wrap.classList.toggle("drawing",drawing);
-  $("ctlMsg").textContent=drawing?"화면 위를 끌어서 판정 구역을 그리세요":"";});
-function rel(ev){const r=wrap.getBoundingClientRect();return {x:Math.min(Math.max(ev.clientX-r.left,0),r.width),y:Math.min(Math.max(ev.clientY-r.top,0),r.height),w:r.width,h:r.height};}
+$("roiBtn").addEventListener("click",()=>{lining=false;drawing=!drawing;wrap.classList.toggle("drawing",drawing);
+  say(drawing?"화면 위를 끌어서 판정 구역을 그리세요":"","");});
+function area(){
+  const r=wrap.getBoundingClientRect();
+  if(!vinfo||!vinfo.width||!vinfo.height) return {left:r.left,top:r.top,w:r.width,h:r.height,ox:0,oy:0};
+  const s=Math.min(r.width/vinfo.width,r.height/vinfo.height), w=vinfo.width*s, h=vinfo.height*s;
+  const ox=(r.width-w)/2, oy=(r.height-h)/2;
+  return {left:r.left+ox,top:r.top+oy,w,h,ox,oy};
+}
+function rel(ev){const a=area();return {x:Math.min(Math.max(ev.clientX-a.left,0),a.w),y:Math.min(Math.max(ev.clientY-a.top,0),a.h),w:a.w,h:a.h,ox:a.ox,oy:a.oy};}
+// ---------- 판정선 정하기 (실시간 화면을 한 번 누르기) ----------
+let lining=false;
+$("lineBtn").addEventListener("click",()=>{lining=!lining;drawing=false;wrap.classList.toggle("drawing",lining);
+  say(lining?"실시간 화면에서 판정선을 놓을 곳을 누르세요 (병 중심이 이 선을 넘으면 판정)":"","");});
+wrap.addEventListener("click",async ev=>{
+  if(!lining||!vinfo)return;lining=false;wrap.classList.remove("drawing");
+  const p=rel(ev);const x=Math.round(p.x*vinfo.width/p.w);
+  try{await post("/api/line/judge-line",{x});say(`판정선 x=${x} — 기준 사진은 다시 안 만들어도 됩니다`,"ok");}
+  catch(e){say("안 됨: "+e.message,"ng");}
+  refreshLine();
+});
 wrap.addEventListener("pointerdown",ev=>{if(!drawing)return;start=rel(ev);wrap.setPointerCapture(ev.pointerId);box.style.display="block";});
 wrap.addEventListener("pointermove",ev=>{if(!drawing||!start)return;const p=rel(ev);
-  Object.assign(box.style,{left:Math.min(start.x,p.x)+"px",top:Math.min(start.y,p.y)+"px",width:Math.abs(p.x-start.x)+"px",height:Math.abs(p.y-start.y)+"px"});});
+  Object.assign(box.style,{left:(p.ox+Math.min(start.x,p.x))+"px",top:(p.oy+Math.min(start.y,p.y))+"px",width:Math.abs(p.x-start.x)+"px",height:Math.abs(p.y-start.y)+"px"});});
 wrap.addEventListener("pointerup",async ev=>{
   if(!drawing||!start)return;const p=rel(ev);const s=start;start=null;box.style.display="none";
   drawing=false;wrap.classList.remove("drawing");
   if(!vinfo)return;
   const sx=vinfo.width/p.w, sy=vinfo.height/p.h;
   const roi=[Math.round(Math.min(s.x,p.x)*sx),Math.round(Math.min(s.y,p.y)*sy),Math.round(Math.max(s.x,p.x)*sx),Math.round(Math.max(s.y,p.y)*sy)];
-  try{await post("/api/line/roi",{roi});$("ctlMsg").textContent=`판정 구역 [${roi.join(", ")}] — 이제 빈 벨트 기준을 다시 저장하세요`;}
-  catch(e){$("ctlMsg").textContent="안 됨: "+e.message;}
+  try{await post("/api/line/roi",{roi});say(`판정 구역 [${roi.join(", ")}] — 이제 빈 벨트 기준을 다시 저장하세요`,"re");}
+  catch(e){say("안 됨: "+e.message,"ng");}
   refreshLine();
 });
 
 // ---------- 촬영 사진 갤러리 ----------
 const LABEL_OPTS=[["","정답 선택…"],["clear_nolabel","투명·라벨 없음"],["clear_label","투명·라벨 있음"],["color_nolabel","유색·라벨 없음"],["color_label","유색·라벨 있음"],["exclude","학습에서 빼기"]];
+const TAG_BG={OK:"var(--ok)",NG:"var(--ng)",CO:"var(--co)",RE:"var(--re)"};
 let galleryKey="";
 async function refreshGallery(){
+  if(!isAdmin) return;
   try{
-    const rows=await (await fetch("/api/captures?limit=24&unlabeled="+$("onlyUnlabeled").checked)).json();
+    const rows=await get("/api/captures?limit=24&unlabeled="+$("onlyUnlabeled").checked);
     const key=JSON.stringify(rows.map(r=>[r.id,r.label]));
     if(key===galleryKey) return;   // 바뀐 게 없으면 다시 그리지 않음 (선택 중인 목록이 닫히지 않게)
     galleryKey=key;
+    $("galleryCount").textContent=rows.length?`최근 ${rows.length}장`:"";
     $("gallery").innerHTML=rows.length?rows.map(r=>{
       const wrong=r.label&&r.label!=="exclude"&&r.label!==r.pred_cls;
-      return `<div class="shot ${wrong?"wrong":(r.label?"labeled":"")}">
-        <a href="${capUrl(r.full||r.img)}" target="_blank" rel="noopener"><img loading="lazy" src="${capUrl(r.img)}" alt="병 ${r.bottle}"></a>
-        <div><b class="c-${esc(r.code)}">${esc(r.code)}</b> ${esc(CLASS_NAMES[r.pred_cls]||r.pred_cls)} ${r.conf!=null?(r.conf*100).toFixed(0)+"%":""}</div>
-        <div class="l">병 ${r.bottle??""} · ${esc((r.ts||"").slice(5,10))} ${esc((r.ts||"").slice(11,19))}</div>
-        <select data-id="${r.id}">${LABEL_OPTS.map(([v,t])=>`<option value="${v}" ${v===r.label?"selected":""}>${t}</option>`).join("")}</select>
-      </div>`;}).join(""):`<div class="l">아직 촬영한 사진이 없습니다</div>`;
+      const code=esc(r.code);
+      return `<article class="shot k-${code}${wrong?" wrong":""}">
+        <div class="top"><span class="tag" style="background:${TAG_BG[r.code]||"var(--outline)"}">${code}${wrong?" (오판정)":""}</span><span class="num">${r.conf!=null?pct(r.conf):""}</span></div>
+        <a class="ph" href="${capUrl(r.full||r.img)}" target="_blank" rel="noopener"><img loading="lazy" src="${capUrl(r.img)}" alt="병 ${esc(r.bottle)}"></a>
+        <div><b>${esc(CLASS_NAMES[r.pred_cls]||r.pred_cls)}</b></div>
+        <div class="meta num">병 ${r.bottle!=null?"#"+esc(r.bottle):""} · ${esc((r.ts||"").slice(5,10))} ${esc((r.ts||"").slice(11,19))}</div>
+        <select data-id="${r.id}" aria-label="병 ${esc(r.bottle)} 정답 선택">${LABEL_OPTS.map(([v,t])=>`<option value="${v}" ${v===r.label?"selected":""}>${t}</option>`).join("")}</select>
+      </article>`;}).join(""):`<div class="sm muted">아직 촬영한 사진이 없습니다</div>`;
     $("gallery").querySelectorAll("select").forEach(sel=>sel.addEventListener("change",async()=>{
       try{await post(`/api/captures/${sel.dataset.id}/label`,{label:sel.value});galleryKey="";refreshGallery();refresh();}
       catch(e){alert("저장 실패: "+e.message);}
@@ -304,8 +696,11 @@ async function refreshGallery(){
 }
 $("onlyUnlabeled").addEventListener("change",()=>{galleryKey="";refreshGallery();});
 
-refresh();refreshGallery();
-setInterval(refresh,2000);setInterval(refreshLine,700);setInterval(refreshGallery,3000);
+loadMe().catch(()=>{}).finally(()=>{
+  refresh();refreshGallery();refreshAudit();
+  setInterval(refresh,2000);setInterval(refreshLine,700);setInterval(refreshGallery,3000);
+  setInterval(()=>{if(isAdmin){loadMe().catch(()=>{});refreshAudit();}},3000);
+});
 </script>
 </body>
 </html>

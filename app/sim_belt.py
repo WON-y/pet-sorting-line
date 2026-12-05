@@ -100,6 +100,9 @@ class SimBelt:
             self._stop("HOLD")
         elif cmd == "PING":
             self._out.append("PONG")
+        elif cmd == "RESET":                  # 노트북 재가동 요청 = 리셋 버튼과 같은 조건
+            if self.press_reset() == "NOT_LATCHED":
+                self._out.append("RESET,REFUSED,not latched")
 
     def step(self, now_ms: int) -> None:
         if self._last_step is not None and self.moving():

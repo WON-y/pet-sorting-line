@@ -16,7 +16,9 @@
 2. 작은 점 지우기(open) → 투명 병 조각을 합치려고 넓히기(dilate) → 덩어리(윤곽) 찾기
 3. 덩어리 고르기 (select_blobs): 너무 작은 것(min_area_frac 미만)과, 구역 폭의 max_blob_width_frac 이상인
    가로로 긴 띠(벨트 표면·이음매가 통째로 '달라짐'으로 잡히는 것)는 뺀다
-4. 남은 덩어리를 모두 감싸는 박스 = 병 → 가장자리 검사 (box_inside, edge_axis 방향만)
+4. 남은 덩어리를 모두 감싸는 박스 = 병 → 도착 판단 (trigger)
+   - "line" (2026-12 기본): 박스 **중심**이 판정선(세로선)을 넘었는가 (line_status). 큰 병이 구역에 다 안 들어와도 판정
+   - "box" (예전): 박스가 구역 가장자리에서 떨어져 완전히 들어왔는가 (box_inside, edge_axis 방향만)
 
 2026-11-29 변경
 - edge_axis (기본 "x"): 벨트가 화면 가로로 흐르므로 좌우 가장자리만 검사한다.
@@ -35,11 +37,12 @@ from dataclasses import dataclass
 
 Box = tuple[int, int, int, int]   # x, y, w, h (화면 좌표)
 EDGE_AXES = ("x", "y", "xy")
+TRIGGERS = ("line", "box")
 
 
 @dataclass
 class Detection:
-    status: str            # NO_BASELINE, LEARNING(기준 만드는 중), EMPTY, EDGE(가장자리에 걸침), INSIDE
+    status: str            # NO_BASELINE, LEARNING, EMPTY, EDGE(가장자리에 걸침, box), APPROACH(판정선 전, line), INSIDE
     box: Box | None = None
     arrived: bool = False  # 완전히 들어온 상태가 충분히 이어짐
     cleared: bool = False  # 빈 상태가 충분히 이어짐
@@ -74,6 +77,24 @@ def box_inside(box: Box, roi: Box, edge_margin: int, edge_axis: str = "xy") -> b
     ok_x = x - rx > edge_margin and rx + rw - (x + w) > edge_margin
     ok_y = y - ry > edge_margin and ry + rh - (y + h) > edge_margin
     return (edge_axis == "y" or ok_x) and (edge_axis == "x" or ok_y)
+
+
+def line_status(cx: float, line_x: float, tol: float, start_side: int | None) -> tuple[str, int | None]:
+    """판정선 방식: 박스 중심 cx가 세로선 line_x를 넘었는가 (벨트 방향과 상관없음).
+
+    start_side: 물체가 처음 보였을 때 중심이 선의 어느 쪽이었나 (-1 왼쪽, +1 오른쪽, None 아직 모름).
+    - 중심이 선에서 tol 픽셀 안이면 INSIDE (선 위에 있음)
+    - 처음 보인 쪽의 반대편으로 넘어갔으면 INSIDE (빨리 지나가 선 근처 프레임을 놓쳐도 됨)
+    - 아니면 APPROACH (선으로 오는 중)
+    돌려주는 값: (상태, 갱신한 start_side)
+    """
+    d = cx - line_x
+    if abs(d) <= tol:
+        return "INSIDE", start_side
+    side = 1 if d > 0 else -1
+    if start_side is None:
+        return "APPROACH", side
+    return ("INSIDE" if side != start_side else "APPROACH"), start_side
 
 
 def is_belt_band(rect: Box, roi_w: int, max_blob_width_frac: float) -> bool:
@@ -119,11 +140,16 @@ class ArrivalDetector:
 
     def __init__(self, roi=None, diff_thresh: int = 60, min_area_frac: float = 0.03, edge_margin: int = 10,
                  stable_frames: int = 5, clear_frames: int = 10, tol_extra: int = 10, tol_min: int = 25,
-                 edge_axis: str = "x", max_blob_width_frac: float = 0.9):
+                 edge_axis: str = "x", max_blob_width_frac: float = 0.9, trigger: str = "line",
+                 line_x: int | None = None, line_tol: int = 40):
         import cv2  # noqa: F401  (없으면 여기서 바로 알 수 있게)
 
         if edge_axis not in EDGE_AXES:
             raise ValueError(f"vision.detect.edge_axis는 {EDGE_AXES} 중 하나: {edge_axis!r}")
+        if trigger not in TRIGGERS:
+            raise ValueError(f"vision.detect.trigger는 {TRIGGERS} 중 하나: {trigger!r}")
+        self.trigger, self.line_x, self.line_tol = trigger, (int(line_x) if line_x is not None else None), line_tol
+        self._side: int | None = None      # 판정선 방식: 지금 물체가 처음 보인 쪽
         self.roi = list(roi) if roi else None
         self.diff_thresh, self.min_area_frac, self.edge_margin = diff_thresh, min_area_frac, edge_margin
         self.tol_extra, self.tol_min = tol_extra, tol_min
@@ -142,7 +168,8 @@ class ArrivalDetector:
         d = vcfg.get("detect", {})
         return cls(vcfg.get("roi"), d.get("diff_thresh", 60), d.get("min_area_frac", 0.03), d.get("edge_margin", 10),
                    d.get("stable_frames", 5), d.get("clear_frames", 10), d.get("tol_extra", 10), d.get("tol_min", 25),
-                   d.get("edge_axis", "x"), d.get("max_blob_width_frac", 0.9))
+                   d.get("edge_axis", "x"), d.get("max_blob_width_frac", 0.9), d.get("trigger", "line"),
+                   d.get("line_x"), d.get("line_tol", 40))
 
     # ---- 설정 ----
     def set_roi(self, roi) -> None:
@@ -150,6 +177,17 @@ class ArrivalDetector:
         self.baseline = self.tol = self.learn = self.check = None   # 구역이 바뀌면 기준을 다시 만들어야 한다
         self.last_mask, self.last_excluded = None, []
         self.counter.reset()
+
+    def set_line(self, x: int | None) -> None:
+        """판정선 위치 (화면 x 좌표). None이면 판정 구역(없으면 화면) 가운데. 기준 사진은 다시 안 만들어도 된다."""
+        self.line_x = int(x) if x is not None else None
+        self._side = None
+        self.counter.reset()
+
+    def effective_line_x(self, frame_w: int) -> int:
+        if self.line_x is not None:
+            return self.line_x
+        return (self.roi[0] + self.roi[2]) // 2 if self.roi else frame_w // 2
 
     def set_baseline(self, frame_bgr) -> None:
         """1장 기준 (벨트가 멈춰 있을 때)."""
@@ -277,9 +315,14 @@ class ArrivalDetector:
         ox, oy = self.roi_origin()
         self.last_excluded = [(ox + x, oy + y, bw, bh) for x, y, bw, bh in band]
         if local is None:
+            self._side = None                                    # 비면 다음 물체는 처음부터
             return "EMPTY", None
         x, y, bw, bh = local                                     # 남은 조각을 모두 감싸는 박스 = 병 전체
         box = (ox + x, oy + y, bw, bh)
+        if self.trigger == "line":                               # 박스 중심이 판정선을 넘었나 (큰 병도 됨)
+            status, self._side = line_status(box[0] + bw / 2, self.effective_line_x(frame_bgr.shape[1]),
+                                             self.line_tol, self._side)
+            return status, box
         inside = box_inside(local, (0, 0, w, h), self.edge_margin, self.edge_axis)
         return ("INSIDE" if inside else "EDGE"), box
 
