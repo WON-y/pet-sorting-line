@@ -237,6 +237,12 @@
           <div class="box"><span class="lbl muted">색 모델 결과</span><b class="num" id="colorRes">-</b></div>
           <div class="box"><span class="lbl muted">라벨 모델 결과</span><b class="num" id="labelRes">-</b></div>
         </div>
+        <div class="admin-only"><div class="hide" id="camBox" style="margin-top:12px">
+          <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <span class="lbl muted" title="모델이 판정할 때 크게 본 곳. 빨강일수록 판정에 크게 기여 (7×7 칸이라 위치는 대략적)">Grad-CAM · 모델이 본 곳 (빨강 = 크게 기여)</span>
+            <span class="sm muted num" id="camState"></span></div>
+          <a id="camLink" target="_blank" rel="noopener"><img id="camImg" alt="Grad-CAM: 모델 입력, 색 모델, 라벨 모델" style="width:100%;border-radius:6px;display:block"></a>
+        </div></div>
       </aside>
     </div>
 
@@ -559,6 +565,12 @@ async function refreshLine(){
     const j=s.last;
     if(j){
       if(j.img&&isAdmin) $("lastImg").src=capUrl(j.img);
+      if(isAdmin&&j.img){       // Grad-CAM: 판정 뒤 따로 만들어져 잠시 뒤에 생김
+        $("camBox").classList.remove("hide");
+        if(j.cam){ if($("camImg").dataset.src!==j.cam){$("camImg").dataset.src=j.cam;$("camImg").src=capUrl(j.cam);$("camLink").href=capUrl(j.cam);}
+          $("camImg").classList.remove("hide");$("camState").textContent=`병 ${j.id}`; }
+        else { $("camImg").classList.add("hide");$("camState").textContent="만드는 중… (앞 그림을 만드는 중이면 건너뜀)"; }
+      }
       $("lastCode").textContent=j.code;$("lastCode").className="code num c-"+j.code;
       $("lastBadge").textContent=CODE_WORD[j.code]||j.code;$("lastBadge").className="badge "+(CODE_TONE[j.code]||"");
       $("lastCls").textContent=CLASS_NAMES[j.cls]||j.cls||"-";

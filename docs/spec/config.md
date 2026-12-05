@@ -25,6 +25,11 @@
 | `vision.color_model.names` | {} | vision/bottle | 모델 클래스 이름 → clear·color (이름이 다를 때만) |
 | `vision.label_model.weights` | training/weights/label_best.pt | vision/bottle | 라벨 모델 (label/nolabel) |
 | `vision.label_model.names` | {} | vision/bottle | 모델 클래스 이름 → label·nolabel (이름이 다를 때만) |
+| `vision.color_model.extra`, `vision.label_model.extra` | [..._effnet.pt] | vision/bottle | 앙상블에 더할 모델 (확률 평균). 파일이 없으면 경고 후 빼고 판정 |
+| `vision.color_model.zeroshot`, `vision.label_model.zeroshot` | false | vision/bottle | CLIP 제로샷도 앙상블에 (`vision/bottle/zeroshot.py`) |
+| `vision.zeroshot.model` / `pretrained` | ViT-B-32 / laion2b_s34b_b79k | vision/bottle | CLIP 모델 |
+| `vision.zeroshot.cache_dir` | data/models/clip | vision/bottle | CLIP 가중치(약 600MB) 저장 위치. 미리 받기: `py -m vision.bottle.zeroshot` |
+| `vision.zeroshot.weight` | 1.0 | vision/bottle | 앙상블에서 제로샷 비중 (다른 모델은 1) |
 | `vision.weights` | training/weights/best.pt | vision/bottle, webtest | 예전 4클래스 모델 (`single`일 때, 웹 테스트) |
 | `vision.roi` | null | vision/bottle, training | 판정 구역 [x1,y1,x2,y2] |
 | `vision.letterbox_color` | [114,114,114] | vision/bottle, training | 학습 전처리와 같아야 함 |
@@ -39,6 +44,7 @@
 | `vision.video_file` | "" | app | 웹캠 대신 녹화 영상 (`--video`와 같음) |
 | `vision.crop_mode` | box | vision/bottle | `box` 병 둘레 / `roi` 판정 구역 전체 |
 | `vision.crop_margin` | 0.20 | vision/bottle | box 자르기 여백 |
+| `vision.gradcam` | true | app | 판정 뒤 Grad-CAM 그림을 별도 스레드에서 만들어 대시보드 '최근 판정'에 표시 (`data/captures/cam/`) |
 | `vision.capture_dir` | data/captures | app | 판정 사진 저장 폴더 (재학습용) |
 | `vision.detect.diff_thresh` | 60 | vision/bottle/detect | 기준 사진과 밝기 차이 기준 (2026-11-29 40 → 60) |
 | `vision.detect.min_area_frac` | 0.03 | vision/bottle/detect | 물체로 볼 최소 크기 (구역 대비) |

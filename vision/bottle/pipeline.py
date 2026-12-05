@@ -194,6 +194,11 @@ class CameraVision:
                               self.vcfg.get("crop_margin", 0.2))
         return full, bottle, box
 
+    def explain(self, bottle: Image.Image, detail: dict | None = None) -> Image.Image | None:
+        """Grad-CAM 그림 (판정 뒤 별도 스레드에서 부름). 판정기가 없거나 지원 안 하면 None."""
+        clf = self._clf
+        return clf.explain(bottle, detail) if clf is not None and hasattr(clf, "explain") else None
+
     def classify(self, bottle: Image.Image) -> tuple[str, float, dict]:
         if self._clf is None:   # 처음 판정할 때 불러온다. 가중치가 없으면 예외 → app이 재검사(RE)로 처리
             self._clf = load_classifier(self.vcfg)

@@ -237,3 +237,32 @@ def test_reset_command_same_rule_as_button():
     assert b.run == "RUN" and c.belt == "RUN" and c.reset_refused is None
     b.send("RESET\n")
     assert "RESET,REFUSED,not latched" in b.read_lines()
+
+
+def test_runner_makes_gradcam_after_judgment(tmp_path, monkeypatch):
+    """판정 뒤 별도 스레드에서 Grad-CAM 그림을 만들어 cam/ 폴더에 저장하고 last_judgment["cam"]에 경로."""
+    import time as _time
+
+    from PIL import Image
+
+    clock = {"t": 0}
+    monkeypatch.setattr("app.line.now_ms", lambda: clock["t"])
+    belt = SimBelt()
+    belt.press_reset()
+    vision = MockVision(belt)
+    seen = []
+    vision.explain = lambda bottle, detail: seen.append(detail) or Image.new("RGB", (60, 30), (200, 0, 0))
+    r = LineRunner({"app": {}, "vision": {}}, vision, belt, LineController(), Recorder(), capture_dir=tmp_path)
+    for _ in range(3000):
+        clock["t"] += 20
+        r.step()
+        if r.last_judgment:
+            break
+    for _ in range(100):                                  # 그림 스레드 기다리기
+        if (r.last_judgment or {}).get("cam"):
+            break
+        _time.sleep(0.02)
+    j = r.last_judgment
+    assert j["cam"].startswith("cam/") and j["cam"].endswith("_cam.jpg")
+    assert (tmp_path / j["cam"]).is_file() and seen and "color" in seen[0]
+    assert not list((tmp_path / j["img"]).parent.glob("*_cam.jpg"))     # 학습용 사진 폴더와 섞이지 않음

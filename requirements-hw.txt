@@ -7,3 +7,4 @@ mediapipe>=0.10
 cryptography>=42
 qrcode>=7.4
 timm>=1.0          # ConvNeXtV2 등 timm 분류 모델 (vision/bottle/classifier.py)
+open_clip_torch>=2.24   # CLIP 제로샷 앙상블 구성원 (vision/bottle/zeroshot.py)

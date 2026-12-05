@@ -53,6 +53,8 @@ class LineRunner:
         self._preview_lock = threading.Lock()
         self._last_state = self._last_preview = -10**9
         self._stop = threading.Event()
+        self.gradcam = bool(vcfg.get("gradcam", True))     # 판정 뒤 Grad-CAM 그림 (vision/bottle/gradcam.py)
+        self._cam_lock = threading.Lock()
 
     # ---------- 대시보드에서 부르는 것 (다른 스레드) ----------
     def call(self, fn, timeout: float = 5.0):
@@ -114,6 +116,37 @@ class LineRunner:
         self.last_judgment = {"id": bottle_id, "cls": cls, "code": code, "conf": round(conf, 3),
                               "ts": p.now_iso(), "trigger": self.ctl.trigger} | extra
         self.execute(self.ctl.on_decision(cls, code, conf, len(preds), now_ms(), extra))
+        if self.gradcam and bottle is not None and extra.get("img") and hasattr(self.vision, "explain"):
+            self._start_cam(bottle_id, bottle, detail, extra["img"])     # 판정·슈트를 보낸 뒤에 시작
+
+    def _start_cam(self, bottle_id: int, bottle, detail: dict, img_rel: str) -> None:
+        """Grad-CAM 그림을 별도 스레드에서 만들어 data/captures/cam/<날짜>/..._cam.jpg에 저장 → last_judgment["cam"].
+
+        판정 루프를 기다리게 하지 않는다. 앞 병의 그림을 아직 만드는 중이면 이 병은 건너뛴다 (CPU를 판정에 양보).
+        학습용 사진 폴더(<날짜>/)와 섞이지 않게 cam/ 아래에 둔다. Supabase에는 올리지 않는다.
+        """
+        if not self._cam_lock.acquire(blocking=False):
+            return
+
+        def work():
+            try:
+                pic = self.vision.explain(bottle, detail)
+                if pic is None:
+                    return
+                day, name = img_rel.split("/", 1)
+                rel = f"cam/{day}/{name.replace('_crop.jpg', '_cam.jpg')}"
+                out = self.capture_dir / rel
+                out.parent.mkdir(parents=True, exist_ok=True)
+                pic.save(out, quality=90)
+                j = self.last_judgment
+                if j is not None and j.get("id") == bottle_id and j.get("img") == img_rel:
+                    self.last_judgment = j | {"cam": rel}
+            except Exception as e:   # 설명 그림 실패로 라인이 멈추지 않게
+                log.warning("Grad-CAM 실패: %s", e)
+            finally:
+                self._cam_lock.release()
+
+        threading.Thread(target=work, name="gradcam", daemon=True).start()
 
     def _save(self, bottle_id: int, full, bottle) -> dict:
         """재학습용 사진 저장 (data_and_logging.md 3절 파일 이름 규칙: 출처 W = 벨트 웹캠)."""
