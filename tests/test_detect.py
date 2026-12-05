@@ -122,3 +122,34 @@ def test_line_status_center_crosses_line():
     assert line_status(420, 300, 40, side)[0] == "INSIDE"   # 선 근처 프레임을 놓쳐도 반대편이면 판정
     st, side = line_status(500, 300, 40, None)            # 오른쪽에서 오는 벨트도 같음
     assert st == "APPROACH" and line_status(150, 300, 40, side)[0] == "INSIDE"
+
+
+def test_tail_in_checks_entry_edge_only():
+    from vision.bottle.detect import tail_in
+
+    assert not tail_in((0, 10, 200, 50), 400, -1, 10)      # 왼쪽에서 오는데 뒤끝이 왼쪽 가장자리에 붙음
+    assert tail_in((30, 10, 200, 50), 400, -1, 10)
+    assert tail_in((200, 10, 200, 50), 400, -1, 10)        # 앞끝이 반대쪽(나가는 쪽)에 닿은 것은 상관없음
+    assert not tail_in((200, 10, 195, 50), 400, 1, 10)     # 오른쪽에서 오면 오른쪽 가장자리를 봄
+    assert tail_in((0, 10, 200, 50), 400, None, 10)        # 처음 보인 쪽을 모르면 검사 안 함
+
+
+def _bottle_at(x1: int, x2: int) -> "np.ndarray":
+    f = np.full((300, 400, 3), (60, 110, 40), np.uint8)
+    f[120:180, max(0, x1):x2] = (220, 220, 220)
+    return f
+
+
+def test_line_waits_until_bottle_tail_is_inside():
+    """병 뒤쪽이 구역 밖이면 중심이 선을 넘어도 판정하지 않는다 (2026-12-05 입구만 보고 판정하던 문제)."""
+    empty = _bottle_at(0, 0)
+    d = ArrivalDetector(ROI, stable_frames=1, line_x=150)
+    d.set_baseline(empty)
+    assert d.analyze(_bottle_at(0, 120))[0] == "APPROACH"      # 왼쪽에서 들어오는 중
+    assert d.analyze(_bottle_at(0, 300))[0] == "APPROACH"      # 중심은 선에 왔지만 뒤끝이 아직 구역 가장자리
+    assert d.analyze(_bottle_at(60, 330))[0] == "INSIDE"       # 병 전체가 보임 → 판정
+
+    d2 = ArrivalDetector(ROI, stable_frames=1, line_x=150, line_need_tail=False)
+    d2.set_baseline(empty)
+    d2.analyze(_bottle_at(0, 120))
+    assert d2.analyze(_bottle_at(0, 300))[0] == "INSIDE"       # 끄면 예전처럼 중심만 봄

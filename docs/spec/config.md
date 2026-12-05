@@ -15,8 +15,10 @@
 | `serial.gateway_port` | "" | app | 게이트웨이 시리얼 포트 (`GATEWAY_PORT`). 둘 다 비면 USB에 꽂힌 micro:bit가 하나일 때 그 포트 |
 | `serial.arduino_port` | "" | app | 우노 시리얼 포트 (`ARDUINO_PORT`) |
 | `serial.baud` | 115200 | app, 펌웨어 | |
+| `serial.arduino_firmware` | belt_controller | app | 우노 펌웨어 종류 (`ARDUINO_FIRMWARE`). `conveyor_ir`: 간단 r·s 펌웨어(`code/arduino/conveyor_ir_one`)를 `communication/serial_bridge/conveyor_link.py`가 번역. 손 3 정지를 노트북이 대신 보내므로 시험·시연용 |
+| `serial.arduino_baud` | 9600 | app, 펌웨어 | `conveyor_ir` 펌웨어의 시리얼 속도 |
 | `mqtt.host` / `mqtt.port` | localhost / 1883 | app | 도커 안에서는 `MQTT_HOST=mqtt` |
-| `vision.camera_index` | 1 | vision/bottle, vision/webtest | 판정용 USB 웹캠 번호 (노트북마다 다를 수 있음) |
+| `vision.camera_index` | 1 | vision/bottle, vision/webtest | 판정용 USB 웹캠 번호 (`CAMERA_INDEX`). 노트북마다, 웹캠을 다시 꽂을 때마다 바뀔 수 있음 → 노트북별로 `.env`에 적기 |
 | `vision.model_mode` | split | vision/bottle | `split` 색 모델 + 라벨 모델 / `single` 4클래스 모델 하나 |
 | `vision.color_model.weights` | training/weights/color_best.pt | vision/bottle | 색 모델 (clear/color) |
 | `vision.color_model.names` | {} | vision/bottle | 모델 클래스 이름 → clear·color (이름이 다를 때만) |
@@ -43,7 +45,8 @@
 | `vision.detect.trigger` | line | vision/bottle/detect | 판정 시점. `line`: 병 박스 중심이 판정선을 넘으면 / `box`: 병 전체가 구역 안에 들어오면 |
 | `vision.detect.line_x` | null | vision/bottle/detect | 판정선 x (화면 픽셀). null이면 판정 구역 가운데 |
 | `vision.detect.line_tol` | 40 | vision/bottle/detect | 중심이 선에서 이 픽셀 안이면 판정 위치 |
-| `vision.detect.edge_margin` | 10 | vision/bottle/detect | (box) 가장자리에서 떨어져야 하는 픽셀 |
+| `vision.detect.line_need_tail` | true | vision/bottle/detect | (line) 병 박스가 들어오는 쪽 구역 가장자리에서 `edge_margin` 넘게 떨어져야 판정 (병 뒤쪽이 화면 밖일 때 입구만 보고 판정하지 않게). 구역보다 긴 병이면 false |
+| `vision.detect.edge_margin` | 10 | vision/bottle/detect | (box) 가장자리에서 떨어져야 하는 픽셀. (line_need_tail) 들어오는 쪽 가장자리 여백 |
 | `vision.detect.edge_axis` | x | vision/bottle/detect | 가장자리 검사 방향 `x` 좌우 / `y` 위아래 / `xy` 네 방향 |
 | `vision.detect.stable_frames` | 5 | vision/bottle/detect | 완전히 들어온 상태가 이만큼 이어지면 멈춤 |
 | `vision.detect.clear_frames` | 10 | vision/bottle/detect | 구역이 이만큼 비어야 다음 병 |

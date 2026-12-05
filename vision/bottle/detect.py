@@ -17,7 +17,9 @@
 3. 덩어리 고르기 (select_blobs): 너무 작은 것(min_area_frac 미만)과, 구역 폭의 max_blob_width_frac 이상인
    가로로 긴 띠(벨트 표면·이음매가 통째로 '달라짐'으로 잡히는 것)는 뺀다
 4. 남은 덩어리를 모두 감싸는 박스 = 병 → 도착 판단 (trigger)
-   - "line" (2026-12 기본): 박스 **중심**이 판정선(세로선)을 넘었는가 (line_status). 큰 병이 구역에 다 안 들어와도 판정
+   - "line" (2026-12 기본): 박스 **중심**이 판정선(세로선)을 넘었는가 (line_status).
+     line_need_tail(기본 켬, 2026-12-05)이면 박스가 들어오는 쪽 구역 가장자리에서 edge_margin 넘게 떨어져야 판정
+     (tail_in. 병 뒤쪽이 화면 밖인데 입구만 보고 판정하는 것을 막음). 끄면 구역보다 큰 병도 판정
    - "box" (예전): 박스가 구역 가장자리에서 떨어져 완전히 들어왔는가 (box_inside, edge_axis 방향만)
 
 2026-11-29 변경
@@ -97,6 +99,21 @@ def line_status(cx: float, line_x: float, tol: float, start_side: int | None) ->
     return ("INSIDE" if side != start_side else "APPROACH"), start_side
 
 
+def tail_in(local: Box, roi_w: int, start_side: int | None, edge_margin: int) -> bool:
+    """판정선 방식 보완: 병 뒤끝이 들어오는 쪽 구역 가장자리에서 edge_margin 넘게 떨어졌는가.
+
+    local은 구역 좌표 박스. start_side -1(왼쪽에서 옴)이면 왼쪽 가장자리, +1이면 오른쪽 가장자리를 본다.
+    처음 보인 쪽을 모르면(선 위에서 처음 보임 = 가장자리로 들어온 것이 아님) 검사하지 않는다.
+    2026-12-05: 병 뒤쪽이 화면 밖인데 입구 쪽만 보고 판정하던 문제 (판정 사진 030~050).
+    """
+    x, _, w, _ = local
+    if start_side == -1:
+        return x > edge_margin
+    if start_side == 1:
+        return roi_w - (x + w) > edge_margin
+    return True
+
+
 def is_belt_band(rect: Box, roi_w: int, max_blob_width_frac: float) -> bool:
     """구역 폭의 max_blob_width_frac 이상이고 가로로 긴 덩어리 = 벨트 띠로 본다."""
     _, _, w, h = rect
@@ -141,7 +158,7 @@ class ArrivalDetector:
     def __init__(self, roi=None, diff_thresh: int = 60, min_area_frac: float = 0.03, edge_margin: int = 10,
                  stable_frames: int = 5, clear_frames: int = 10, tol_extra: int = 10, tol_min: int = 25,
                  edge_axis: str = "x", max_blob_width_frac: float = 0.9, trigger: str = "line",
-                 line_x: int | None = None, line_tol: int = 40):
+                 line_x: int | None = None, line_tol: int = 40, line_need_tail: bool = True):
         import cv2  # noqa: F401  (없으면 여기서 바로 알 수 있게)
 
         if edge_axis not in EDGE_AXES:
@@ -149,6 +166,7 @@ class ArrivalDetector:
         if trigger not in TRIGGERS:
             raise ValueError(f"vision.detect.trigger는 {TRIGGERS} 중 하나: {trigger!r}")
         self.trigger, self.line_x, self.line_tol = trigger, (int(line_x) if line_x is not None else None), line_tol
+        self.line_need_tail = bool(line_need_tail)   # 판정선 방식: 병 뒤끝이 구역에 다 들어와야 판정
         self._side: int | None = None      # 판정선 방식: 지금 물체가 처음 보인 쪽
         self.roi = list(roi) if roi else None
         self.diff_thresh, self.min_area_frac, self.edge_margin = diff_thresh, min_area_frac, edge_margin
@@ -169,7 +187,7 @@ class ArrivalDetector:
         return cls(vcfg.get("roi"), d.get("diff_thresh", 60), d.get("min_area_frac", 0.03), d.get("edge_margin", 10),
                    d.get("stable_frames", 5), d.get("clear_frames", 10), d.get("tol_extra", 10), d.get("tol_min", 25),
                    d.get("edge_axis", "x"), d.get("max_blob_width_frac", 0.9), d.get("trigger", "line"),
-                   d.get("line_x"), d.get("line_tol", 40))
+                   d.get("line_x"), d.get("line_tol", 40), d.get("line_need_tail", True))
 
     # ---- 설정 ----
     def set_roi(self, roi) -> None:
@@ -322,6 +340,8 @@ class ArrivalDetector:
         if self.trigger == "line":                               # 박스 중심이 판정선을 넘었나 (큰 병도 됨)
             status, self._side = line_status(box[0] + bw / 2, self.effective_line_x(frame_bgr.shape[1]),
                                              self.line_tol, self._side)
+            if status == "INSIDE" and self.line_need_tail and not tail_in(local, w, self._side, self.edge_margin):
+                status = "APPROACH"                              # 뒤끝이 아직 구역 가장자리에 걸림
             return status, box
         inside = box_inside(local, (0, 0, w, h), self.edge_margin, self.edge_axis)
         return ("INSIDE" if inside else "EDGE"), box

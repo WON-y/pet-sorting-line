@@ -123,12 +123,13 @@ def test_arrival_detector_with_opencv():
 
 
 def test_arrival_detector_line_trigger_big_bottle():
-    """판정선 방식: 구역보다 큰 병도 중심이 선을 넘으면 판정."""
+    """판정선 방식: line_need_tail을 끄면 구역보다 큰 병도 중심이 선을 넘으면 판정."""
     np = pytest.importorskip("numpy")
     pytest.importorskip("cv2")
     from vision.bottle.detect import ArrivalDetector
 
-    d = ArrivalDetector(roi=[50, 50, 350, 250], stable_frames=2, clear_frames=2)   # 기본 trigger=line, 선 x=200
+    d = ArrivalDetector(roi=[50, 50, 350, 250], stable_frames=2, clear_frames=2,
+                        line_need_tail=False)                # 기본 trigger=line, 선 x=200
     empty = np.full((300, 400, 3), 90, np.uint8)
     d.set_baseline(empty)
 

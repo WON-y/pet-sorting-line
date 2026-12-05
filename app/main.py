@@ -44,7 +44,14 @@ def build(cfg: dict, mock: bool, video: str | None = None, web: bool = True,
     helpers: list = []
 
     # 벨트: 우노 포트가 있으면 실제 우노, 없으면 가상 벨트 (대시보드 시험 버튼으로 조작)
-    if scfg.get("arduino_port") and not mock:
+    firmware = scfg.get("arduino_firmware", "belt_controller")
+    if scfg.get("arduino_port") and not mock and firmware == "conveyor_ir":
+        from communication.serial_bridge.conveyor_link import ConveyorIrLink
+
+        belt = ConveyorIrLink(scfg["arduino_port"], int(scfg.get("arduino_baud", 9600)))
+        log.warning("간단 벨트 펌웨어(conveyor_ir)로 연결: %s. 우노가 손 3 모드 핀을 읽지 않아 "
+                    "손 3 정지는 노트북이 대신 보냅니다 (시험·시연용, 정지 경로 아님)", scfg["arduino_port"])
+    elif scfg.get("arduino_port") and not mock:
         from communication.serial_bridge.links import SerialLink
 
         belt = SerialLink(scfg["arduino_port"], scfg["baud"])
@@ -71,6 +78,10 @@ def build(cfg: dict, mock: bool, video: str | None = None, web: bool = True,
         if port:
             log.info("게이트웨이 연결: %s (판정 전송 %s)", port, "켜짐" if ctl.sorting else "꺼짐")
             gateway = SerialLink(port, scfg["baud"])
+            if firmware == "conveyor_ir" and not getattr(belt, "is_sim", False):
+                from communication.serial_bridge.conveyor_link import ModeFollower
+
+                gateway = ModeFollower(gateway, belt)   # 손 3 모드 2·3, 신호 끊김, 정지 거리 → 벨트 s
         elif ctl.sorting:
             log.warning("게이트웨이 micro:bit를 찾지 못해 판정을 손에 보내지 않습니다 "
                         "(하나만 꽂거나 .env의 GATEWAY_PORT에 포트를 적으세요)")

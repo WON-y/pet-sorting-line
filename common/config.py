@@ -14,6 +14,8 @@ DEFAULT_PATH = ROOT / "config" / "settings.yaml"
 ENV_OVERRIDES = {
     "GATEWAY_PORT": ("serial", "gateway_port"),
     "ARDUINO_PORT": ("serial", "arduino_port"),
+    "ARDUINO_FIRMWARE": ("serial", "arduino_firmware"),
+    "CAMERA_INDEX": ("vision", "camera_index"),
     "MQTT_HOST": ("mqtt", "host"),
     "MQTT_PORT": ("mqtt", "port"),
     "RECORD": ("app", "record"),
