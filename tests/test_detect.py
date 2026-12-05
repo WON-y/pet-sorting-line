@@ -109,3 +109,16 @@ def test_real_empty_belt_photos_no_false_alarm():
     learn(d, imgs[0::2], collect_s=float(len(imgs[0::2])), n=60)
     false = [i for i in range(1, len(imgs), 2) if d.analyze(imgs[i])[0] != "EMPTY"]
     assert false == []
+
+
+def test_line_status_center_crosses_line():
+    """판정선 방식: 병 중심이 선을 넘으면 판정 (벨트 방향 상관없음, 큰 병도)."""
+    from vision.bottle.detect import line_status
+
+    st, side = line_status(100, 300, 40, None)            # 왼쪽에서 처음 보임 → 오는 중
+    assert (st, side) == ("APPROACH", -1)
+    assert line_status(200, 300, 40, side) == ("APPROACH", -1)
+    assert line_status(280, 300, 40, side)[0] == "INSIDE"   # 선 근처
+    assert line_status(420, 300, 40, side)[0] == "INSIDE"   # 선 근처 프레임을 놓쳐도 반대편이면 판정
+    st, side = line_status(500, 300, 40, None)            # 오른쪽에서 오는 벨트도 같음
+    assert st == "APPROACH" and line_status(150, 300, 40, side)[0] == "INSIDE"

@@ -97,7 +97,7 @@ def test_arrival_detector_with_opencv():
     pytest.importorskip("cv2")
     from vision.bottle.detect import ArrivalDetector
 
-    d = ArrivalDetector(roi=[50, 50, 350, 250], stable_frames=2, clear_frames=2)
+    d = ArrivalDetector(roi=[50, 50, 350, 250], stable_frames=2, clear_frames=2, trigger="box")   # 예전 방식
     empty = np.full((300, 400, 3), 90, np.uint8)
     assert d.update(empty).status == "NO_BASELINE"
     d.set_baseline(empty)
@@ -120,6 +120,28 @@ def test_arrival_detector_with_opencv():
     band[130:170, 50:350] = 230                          # 구역 폭 전체를 덮는 가로 띠 = 벨트로 보고 뺌
     assert d.update(band).status == "EMPTY"
     assert d.last_mask is not None and d.last_excluded
+
+
+def test_arrival_detector_line_trigger_big_bottle():
+    """판정선 방식: 구역보다 큰 병도 중심이 선을 넘으면 판정."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    from vision.bottle.detect import ArrivalDetector
+
+    d = ArrivalDetector(roi=[50, 50, 350, 250], stable_frames=2, clear_frames=2)   # 기본 trigger=line, 선 x=200
+    empty = np.full((300, 400, 3), 90, np.uint8)
+    d.set_baseline(empty)
+
+    def bottle(x1, x2):
+        f = empty.copy()
+        f[120:180, x1:x2] = 230
+        return f
+    assert d.update(bottle(0, 120)).status == "APPROACH"       # 왼쪽에서 들어오는 큰 병 (구역 밖까지 걸침)
+    assert d.update(bottle(20, 300)).status == "INSIDE"        # 중심 ≈ 175~200: 선 근처
+    assert d.update(bottle(40, 300)).arrived     # 구역 왼쪽 가장자리를 넘는 큰 병도 판정 (box 방식은 EDGE)
+    assert d.update(empty).status == "EMPTY"
+    d.set_line(320)
+    assert d.update(bottle(100, 200)).status == "APPROACH"
 
 
 def test_arrival_detector_from_config():
@@ -190,3 +212,27 @@ def test_runner_mock_end_to_end_without_stopping(tmp_path, monkeypatch):
     assert sum(1 for t, _ in rec.msgs if t == "pet/judgment") >= 3
     assert "PAUSE" not in belt.sent and "GO" not in belt.sent
     assert belt.run == "RUN"
+
+
+def test_reset_command_same_rule_as_button():
+    """노트북 RESET 명령은 리셋 버튼과 같은 조건: 모드 1일 때만, 거절 이유는 RESET,REFUSED로."""
+    from app.controller import LineController
+    from app.sim_belt import SimBelt
+    from common import protocol as p
+
+    b, c = SimBelt(mode=2), LineController()
+    b.send("RESET\n")
+    for line in b.read_lines():
+        parts = p.parse_arduino_line(line)
+        if parts:
+            c.on_arduino(parts, 0)
+    assert b.run == "STOP" and c.reset_refused == "mode not 1"
+    b.set_mode(1)
+    b.send("RESET\n")
+    for line in b.read_lines():
+        parts = p.parse_arduino_line(line)
+        if parts:
+            c.on_arduino(parts, 0)
+    assert b.run == "RUN" and c.belt == "RUN" and c.reset_refused is None
+    b.send("RESET\n")
+    assert "RESET,REFUSED,not latched" in b.read_lines()

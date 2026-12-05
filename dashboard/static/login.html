@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그인 · 페트병 선별 라인</title>
+<!-- 디자인: stitch/1 시안. 인터넷 없이도 열리도록 CDN 없이 CSS를 직접 씀 -->
+<style>
+  :root{--primary:#0F766E;--on-primary:#fff;--bg:#EDFBF7;--surface:#fff;--s-low:#F3FCF9;--on-s:#0F2422;--on-s-var:#3D5A56;
+        --outline-var:#99E6D8;--ng:#DC2626;--ng-bg:#FEE2E2;--on-ng-bg:#991B1B;--shadow:0 4px 14px rgba(15,36,34,.08);color-scheme:light}
+  :root[data-theme="dark"]{--primary:#38BDF8;--on-primary:#082F49;--bg:#082032;--surface:#0C2D48;--s-low:#113958;--on-s:#F0F9FF;
+        --on-s-var:#BAE6FD;--outline-var:#1E5B8A;--ng-bg:#7F1D1D;--on-ng-bg:#FEE2E2;--shadow:0 4px 14px rgba(0,0,0,.35);color-scheme:dark}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--primary:#38BDF8;--on-primary:#082F49;--bg:#082032;--surface:#0C2D48;
+        --s-low:#113958;--on-s:#F0F9FF;--on-s-var:#BAE6FD;--outline-var:#1E5B8A;--ng-bg:#7F1D1D;--on-ng-bg:#FEE2E2;--shadow:0 4px 14px rgba(0,0,0,.35);color-scheme:dark}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 16px;
+       font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:var(--bg);color:var(--on-s);-webkit-font-smoothing:antialiased}
+  main{width:100%;max-width:448px;background:var(--surface);border:1px solid var(--outline-var);border-radius:8px;padding:32px;
+       display:flex;flex-direction:column;gap:24px;box-shadow:var(--shadow)}
+  @media (max-width:479px){main{padding:24px}}
+  .head{display:flex;flex-direction:column;gap:8px;padding-bottom:20px;border-bottom:1px solid var(--outline-var)}
+  .brand{display:flex;align-items:center;gap:10px;font-size:12px;line-height:16px;font-weight:600;color:var(--on-s-var)}
+  .logo{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;background:var(--primary);color:var(--on-primary)}
+  .logo svg{width:16px;height:16px}
+  h1{font-size:24px;line-height:32px;letter-spacing:-.25px;margin:0}
+  p{font-size:13px;line-height:18px;color:var(--on-s-var);margin:0}
+  form{display:flex;flex-direction:column;gap:16px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  label{font-size:12px;line-height:16px;font-weight:600}
+  input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--outline-var);border-radius:6px;background:var(--s-low);color:var(--on-s)}
+  input:focus{outline:2px solid var(--primary);outline-offset:0;border-color:var(--primary)}
+  button{width:100%;font:inherit;font-size:14px;line-height:20px;font-weight:700;padding:10px 16px;border:0;border-radius:6px;
+         background:var(--primary);color:var(--on-primary);cursor:pointer;transition:opacity .1s ease-out}
+  button:hover{opacity:.9}
+  button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  button:disabled{opacity:.5;cursor:wait}
+  #msg{display:flex;align-items:flex-start;gap:8px;border-radius:6px;background:var(--ng-bg);border:1px solid var(--ng);color:var(--on-ng-bg);
+       padding:10px 12px;font-size:13px;line-height:18px}
+  #msg:empty{display:none}
+  footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:16px;border-top:1px solid var(--outline-var);
+         font-size:12px;line-height:16px;color:var(--on-s-var)}
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/></svg></span>
+      PET-SORT LINE · 시연 관제 시스템
+    </div>
+    <h1>페트병 선별 라인 로그인</h1>
+    <p>팀에서 받은 계정으로 로그인하세요. 관리자는 시험 조작, 일반 계정은 보기만 할 수 있습니다.</p>
+  </header>
+
+  <form id="f" autocomplete="on" novalidate>
+    <div class="field">
+      <label for="email">이메일</label>
+      <input id="email" type="email" autocomplete="username" required maxlength="254">
+    </div>
+    <div class="field">
+      <label for="password">비밀번호</label>
+      <input id="password" type="password" autocomplete="current-password" required maxlength="256" placeholder="비밀번호를 입력하세요">
+    </div>
+    <div id="msg" role="alert" aria-live="polite"></div>
+    <button id="btn" type="submit">로그인</button>
+  </form>
+
+  <footer><span id="host"></span><span>같은 와이파이에서만</span></footer>
+</main>
+<script>
+{
+  const $=id=>document.getElementById(id);
+  try{const t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}
+  $("host").textContent="대시보드: "+location.host;
+  $("f").addEventListener("submit",async ev=>{
+    ev.preventDefault();
+    if(!$("email").value.trim()||!$("password").value){$("msg").textContent="이메일과 비밀번호를 모두 입력하세요.";return;}
+    $("btn").disabled=true;$("msg").textContent="";
+    try{
+      const r=await fetch("/api/auth/login",{method:"POST",credentials:"same-origin",
+        headers:{"Content-Type":"application/json","X-Requested-With":"pet-dashboard"},
+        body:JSON.stringify({email:$("email").value,password:$("password").value})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(j.detail||r.statusText);
+      location.replace("/");
+    }catch(e){$("msg").textContent=e.message;$("password").value="";$("password").focus();}
+    finally{$("btn").disabled=false;}
+  });
+  $("email").focus();
+}
+</script>
+</body>
+</html>

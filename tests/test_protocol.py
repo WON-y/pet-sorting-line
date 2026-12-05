@@ -68,10 +68,12 @@ def test_class_codes_and_hands():
 def test_arduino_lines():
     assert p.arduino_cmd("GO") == "GO\n"
     assert p.arduino_cmd("PAUSE") == "PAUSE\n"
-    for cmd in ("RESET", "RUN", "ARM", "SPD,N"):
+    assert p.arduino_cmd("RESET") == "RESET\n"   # 재가동 요청: 우노가 리셋 버튼과 같은 조건 검사
+    for cmd in ("RUN", "ARM", "SPD,N"):
         with pytest.raises(ValueError):
-            p.arduino_cmd(cmd)   # 재가동은 리셋 버튼으로만, 속도는 모드 핀으로만
+            p.arduino_cmd(cmd)   # 속도는 모드 핀으로만
     assert p.parse_arduino_line("EVT,STOP,IR") == ("EVT", "STOP", "IR")
+    assert p.parse_arduino_line("RESET,REFUSED,mode not 1") == ("RESET", "REFUSED", "mode not 1")
 
 
 def test_topics():

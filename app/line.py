@@ -68,7 +68,7 @@ class LineRunner:
     def status(self) -> dict:
         c = self.ctl
         belt = self.belt.status() if self.is_sim else {"sim": False, "run": c.belt, "speed": c.speed,
-                                                       "latch": c.stop_cause}
+                                                       "latch": c.stop_cause, "reset_refused": c.reset_refused}
         return {"belt": belt, "line": c.state, "bottle": c.bottle_id, "trigger": c.trigger,
                 "sorting": c.sorting, "vision": self.vision.info(), "last": self.last_judgment,
                 "error": self.last_error}

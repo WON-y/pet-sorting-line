@@ -102,11 +102,17 @@ class MockVision:
     def set_mask_view(self, on: bool) -> None:
         self.show_mask = bool(on)
 
+    def set_line(self, x) -> None:
+        """모의 화면은 판정선을 기록만 한다 (감지는 모의 동작 그대로)."""
+        self.line_x = int(x) if x is not None else None
+
     def info(self) -> dict:
         return {"source": "mock", "mock": True, "width": W, "height": H, "roi": self.roi,
                 "baseline": self.baseline, "learning": None, "baseline_check": self.check,
                 "detect": self.det.status, "box": self.det.box,
-                "model": "모의 (색 + 라벨)", "mask": self.show_mask}
+                "model": "모의 (색 + 라벨)", "mask": self.show_mask, "trigger": "line",
+                "line_x": getattr(self, "line_x", None) or (self.roi[0] + self.roi[2]) // 2,
+                "line_set": getattr(self, "line_x", None) is not None}
 
     # ---- 촬영·판정 ----
     def capture(self):
