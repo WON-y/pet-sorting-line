@@ -470,6 +470,9 @@ radio.onReceivedValue(function (name: string, value: number) {
         let first = !authed()
         authUntil = control.millis() + AUTH_MS
         if (first) {
+            // OK를 얼굴 확인 전부터 들고 있었으면 그때 이미 noauth로 거절되고 last = 1로 남아
+            // 계속 들고 있어도 다시 셈하지 않았다 (2026-12-05 실물: ✓ 뒤 OK가 안 먹힘). 확인을 받는 순간 처음부터 다시 센다
+            cand = 0; candN = 0; last = 0
             logEv("auth", "face")
             beep(1047, 120)
             basic.showIcon(IconNames.Yes)

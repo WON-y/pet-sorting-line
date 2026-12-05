@@ -158,7 +158,10 @@ basic.forever(function () {
     let seen = false
     if (linkOk && mode == 3) {
         wondercam.UpdateResult()
-        seen = wondercam.IsDetectedFace(ADMIN_FACE_ID)
+        // 이번 프레임에 학습된 얼굴이 하나 이상 있을 때만 ID를 찾는다 (2026-12-05).
+        // IsDetectedFace()는 얼굴 수와 상관없이 결과 칸 29개를 다 뒤져서, 빈 칸에 남은 예전 번호를 잘못 볼 수 있다.
+        // 확장의 결과 버퍼는 밖에서 읽을 수 없어서, 이번 프레임의 학습된 얼굴 수(LearnedFaceNum)로 먼저 거른다.
+        seen = wondercam.LearnedFaceNum() > 0 && wondercam.IsDetectedFace(ADMIN_FACE_ID)
     }
     faceN = seen ? faceN + 1 : 0
     let ok = faceN >= FACE_NEED
