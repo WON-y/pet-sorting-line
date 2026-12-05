@@ -80,7 +80,7 @@
 | --- | --- | --- |
 | P0 → D6 | MODE_B0 | 모드 비트 0 |
 | P1 → D7 | MODE_B1 | 모드 비트 1. (P1,P0) = 자동 `01`, 일시 정지 `00`, 점검 잠금 `11`. `10`은 쓰지 않으며(2026-12-02 저속 없앰) 우노는 정지로 본다. 우노는 `INPUT_PULLUP`이라 **선이 빠지면 `11` = 정지** (고장 시 안전 쪽) |
-| P2 → D8 | HEARTBEAT | 게이트웨이가 손 3 신호를 받는 동안 0.1초마다 HIGH/LOW를 바꿈. 우노는 `safety.heartbeat_timeout_ms`(600ms) 동안 변화가 없으면 정지 |
+| P2 → D3 | HEARTBEAT | 게이트웨이가 손 3 신호를 받는 동안 0.1초마다 HIGH/LOW를 바꿈. 우노는 `safety.heartbeat_timeout_ms`(600ms) 동안 변화가 없으면 정지 |
 | GND ↔ GND | | 반드시 연결 |
 
 - micro:bit에 5V를 직접 넣지 않는다 (우노 → micro:bit 방향 선은 없다).
@@ -109,7 +109,7 @@
 | --- | --- |
 | `EVT,PAUSE` | `PAUSE`를 받아 검사 멈춤 |
 | `EVT,ARRIVE` | (선택) IR 도착 센서가 병 감지, 스스로 검사 멈춤. 웹캠 감지의 보조 |
-| `EVT,STOP,<cause>` | 정지·잠김. cause: `POWERON`(전원 켬), `HB`(하트비트 끊김), `MODE`(모드 핀 00·11), `ESTOP`(비상정지 감지), `HOLD`(명령), `IR`(IR 커튼 — 지금은 쓰지 않아 나오지 않음) |
+| `EVT,STOP,<cause>` | 정지·잠김. cause: `POWERON`(전원 켬), `HB`(하트비트 끊김), `MODE`(모드 핀 00·11), `ESTOP`(비상정지 감지), `HOLD`(명령), `IR`(IR 손 감지 센서 D12, 2026-12-05 켬) |
 | `EVT,RUN` | 리셋 버튼으로 재가동 완료 |
 | `STATE,<run>,<speed>` | 주기 상태(1초). run: `RUN`/`STOP`/`PAUSE`, speed: 항상 `N` (저속 `S`는 2026-12-02에 없앰) |
 | `PONG` | |

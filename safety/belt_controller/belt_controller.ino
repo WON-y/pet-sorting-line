@@ -14,17 +14,19 @@
  * 안전: 아래 경우에는 즉시(감속 없이) 멈추고 "잠김" 상태가 된다.
  *   1) 전원을 켰을 때                     2) micro:bit 살아 있음 신호(하트비트)가 끊겼을 때
  *   3) 모드 핀이 자동(01)이 아닐 때 — 정지(00)·점검 잠금(11)·안 쓰는 값(10). 손 3의 정지 거리 감지·주먹 수신호·잠금, 선 빠짐(11) 포함
- *   4) 비상정지 버튼 (감지 배선을 했을 때)   5) 노트북 HOLD 명령   6) (선택) IR 커튼
+ *   4) 비상정지 버튼 (감지 배선을 했을 때)   5) 노트북 HOLD 명령   6) IR 손 감지 센서 (2026-12-05 켬)
  *   잠김은 "모드 핀이 자동(01)" + "하트비트 정상" + "리셋 버튼"이 모두 맞아야만 풀린다.
  *   노트북·시리얼로는 풀 수 없다. 비상정지 버튼은 이 프로그램과 상관없이 12V 전원을 직접 끊도록 배선한다.
  *
  * 배선 (safety/README.md 핀 표와 같게)
- *   TB6600 PUL+ → D3,  DIR+ → D4,  ENA+ → D5,  PUL-/DIR-/ENA- → GND
- *   게이트웨이 micro:bit P0 → D6 (모드 비트 0), P1 → D7 (모드 비트 1), P2 → D8 (하트비트), GND → GND
+ *   2026-12-05 핀 바꿈: 팀원이 시험한 conveyor_ir_one.ino의 실물 배선(PUL D5, DIR D2, ENA D8, IR D12)을 그대로 쓰려고
+ *   통합본 핀을 맞췄다. 겹치던 하트비트 D8 → D3, 전원 릴레이 D12 → D4, (안 쓰는) IR 도착 센서 D2 → D9.
+ *   TB6600 PUL+ → D5,  DIR+ → D2,  ENA+ → D8,  PUL-/DIR-/ENA- → GND
+ *   게이트웨이 micro:bit P0 → D6 (모드 비트 0), P1 → D7 (모드 비트 1), P2 → D3 (하트비트), GND → GND
  *   리셋 버튼: D10 ↔ GND (누르면 LOW)
- *   전원 릴레이 IN → D12 (잠김이 아닐 때만 붙음)
- *   (선택) IR 도착 센서 OUT → D2 (병 감지 = LOW)
- *   (선택) IR 커튼 OUT → D9 (손 감지 = LOW)
+ *   전원 릴레이 IN → D4 (잠김이 아닐 때만 붙음)
+ *   IR 손 감지 센서(선 감지 모듈) OUT → D12 (손 감지 = LOW), VCC → 5V, GND → GND
+ *   (선택) IR 도착 센서 OUT → D9 (병 감지 = LOW)
  *   (선택) 비상정지 보조 접점: D11 ↔ GND (평소 닫힘 = LOW, 눌림 = HIGH)
  *
  * 시리얼 (115200bps, 줄 끝: 새 줄)
@@ -38,26 +40,27 @@
  */
 
 // ---------------- 핀 ----------------
-const uint8_t PIN_IR_ARRIVE = 2;
-const uint8_t PIN_PUL = 3;
-const uint8_t PIN_DIR = 4;
-const uint8_t PIN_ENA = 5;
+// 2026-12-05 팀원 실물 배선(conveyor_ir_one.ino)에 맞춤. safety/README.md 핀 표와 같게
+const uint8_t PIN_DIR = 2;
+const uint8_t PIN_HEARTBEAT = 3;
+const uint8_t PIN_RELAY = 4;
+const uint8_t PIN_PUL = 5;
 const uint8_t PIN_MODE_B0 = 6;
 const uint8_t PIN_MODE_B1 = 7;
-const uint8_t PIN_HEARTBEAT = 8;
-const uint8_t PIN_IR_CURTAIN = 9;
+const uint8_t PIN_ENA = 8;
+const uint8_t PIN_IR_ARRIVE = 9;
 const uint8_t PIN_RESET_BTN = 10;
 const uint8_t PIN_ESTOP_SENSE = 11;
-const uint8_t PIN_RELAY = 12;
+const uint8_t PIN_IR_CURTAIN = 12;   // IR 손 감지 센서
 
 // ---------------- 설정 (★ 실물에 맞춰 조정) ----------------
-float NORMAL_SPS = 800;           // ★ 자동 속도 (스텝/초). TB6600 마이크로스텝 설정에 따라 달라짐
+float NORMAL_SPS = 3125;          // ★ 자동 속도 (스텝/초). TB6600 마이크로스텝 16 기준. 2026-12-05 팀원 시험값 PULSE_US 160(펄스 주기 320us)과 같게
 float ACCEL_SPS2 = 1500;          // 가속도. 출발할 때 탈조(헛돎)하면 낮추기
 bool DIR_FORWARD = true;          // ★ 벨트가 반대로 돌면 false (또는 시리얼 D)
 const float MIN_SPS = 50;         // 이보다 느리면 정지로 봄
 
-const bool USE_IR_ARRIVE = false;     // IR 도착 센서를 D2에 연결했으면 true (웹캠 감지의 보조)
-const bool USE_IR_CURTAIN = false;    // IR 커튼을 D9에 연결했으면 true (지금은 쓰지 않음)
+const bool USE_IR_ARRIVE = false;     // IR 도착 센서를 D9에 연결했으면 true (웹캠 감지의 보조)
+const bool USE_IR_CURTAIN = true;     // IR 손 감지 센서(D12). 손 감지(LOW) → 즉시 정지·잠김, 손 치우고 리셋 버튼 (2026-12-05 켬)
 const bool USE_ESTOP_SENSE = false;   // 비상정지 보조 접점을 D11에 연결했으면 true
 const bool USE_RELAY = true;          // 전원 릴레이 (safety_rules.md 3절). 안 달았으면 출력만 나가고 영향 없음
 const bool RELAY_ACTIVE_HIGH = true;  // ★ 릴레이 모듈이 HIGH에서 붙으면 true
