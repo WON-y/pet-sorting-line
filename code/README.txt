@@ -81,6 +81,7 @@
  │   ├─ hand2_sorter.ts        손 2 전용 (원본을 HAND_ID = 2로 고정한 복사본)
  │   ├─ hand12_sort_test.ts    (시험용) 손 3 없이 날개판 분류만 시험
  │   ├─ hand3_signal.ts        손 3 - 수신호(카드) 지시, 정지 거리 감지 (모드의 기준)
+ │   ├─ hand3_sonar_test.ts    (시험용) 손 3 초음파 정지 거리 시험
  │   ├─ hand4_display.ts       손 4 - 원격 상태 표시, 관리자 얼굴 확인
  │   └─ gateway_bridge.ts      게이트웨이 - 노트북·무선·아두이노 사이 중계
  └─ arduino/
@@ -303,6 +304,25 @@
   - 손 버튼: A = 이 손이 분기할 판정(손 1은 4, 손 2는 2), B = 1 적합,
     A+B = 받은 수(N)·분기 수(D) 표시.
   - 화면: 시작할 때 T1/T2. LED: 파랑 대기, 주황 분기 자세, 초록 통과 자세.
+
+ ■ 6.2.1 microbit/hand3_sonar_test.ts  (시험용 - 초음파 정지 거리)
+
+ 손 3의 초음파만 읽어 센서 배치·배선(점퍼선 연장)·정지 거리를 정하는
+ 프로그램 (2026-12-05). 무선을 쓰지 않아 라인에 영향이 없고, 정지도 걸지
+ 않는다. 실제 라인에서는 반드시 hand3_signal.ts로 되돌린다. 판단 규칙
+ (0 = 측정 실패는 무시, 정지 거리보다 가까우면 정지)은 hand3_signal.ts와 같다.
+
+  - StartbitV2 초기화를 하지 않아 USB 시리얼이 살아 있다. MakeCode에서 WebUSB로
+    연결하고 "콘솔 보기(장치)"를 열면 거리(mm) 그래프와 2초마다 통계
+    (stat stop= last= min= max= fail=% enter= flicker=)가 나온다.
+  - 화면: 시작 S. 가까울수록 아래에서부터 줄이 참(60cm 이상 0줄). 정지 거리
+    안이면 X + 삑 + 센서 LED 빨강, 밖이면 초록. 1초 넘게 계속 0이면 ?
+    (센서 안 붙음 → 배선·선 순서 확인).
+  - 버튼: A = 지금 거리(cm), B = 정지 거리 바꾸기(10→15→20→25→30cm, 처음 20cm),
+    A+B = 정지 들어간 횟수 E·깜빡임 F 보이고 0으로.
+  - flicker(풀렸다가 0.5초 안에 다시 걸림)가 자주 나오면 그 자리·거리에서 값이
+    흔들리는 것이다. 정한 거리는 settings.yaml의 safety.stop_distance_cm,
+    docs/spec/config.md, hand3_signal.ts의 STOP_MM에 함께 반영한다.
 
  ■ 6.2 microbit/hand3_signal.ts  (손 3, 신호 손 - 지시)
 
