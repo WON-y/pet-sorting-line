@@ -43,6 +43,9 @@ class ConveyorIrLink:
         self.run = "STOP"
         self.latch: str | None = "POWERON"
         self.ir = False                    # 적외선 센서가 지금 사람을 보는 중
+        # ModeFollower가 가져가는 적외선 사건 (2026-12-05)
+        self.ir_lock_pending = False       # 사람 감지됨 → 손 3을 점검 잠금(3)으로 (게이트웨이 L3)
+        self.ir_halted = False             # 적외선이 돌던 벨트를 멈춤 → 얼굴·따봉으로 다시 출발할 수 있음
         self._stop_why: str | None = None  # 우리가 s를 보낸 이유 (HOLD, PAUSE, MODE, HB, ULTRASONIC)
         self._buf = b""
         self._out: deque[str] = deque()
@@ -74,8 +77,8 @@ class ConveyorIrLink:
     def stop(self, cause: str) -> None:
         """벨트를 멈추고 잠김으로 둔다 (다시 돌리려면 대시보드 '벨트 출발' = r)."""
         if self.run == "STOP":
-            if self.latch == "MODE" and cause != "MODE":
-                self.latch = cause      # 일시 정지 중 대시보드 정지 등 → 손 3 OK로 다시 출발하지 않게
+            if self.latch in ("MODE", "IR") and cause != "MODE":
+                self.latch = cause      # 일시 정지·적외선 정지 중 대시보드 정지 등 → 손 3 OK로 다시 출발하지 않게
             return
         self._stop_why = cause
         self._write("s")
@@ -90,6 +93,7 @@ class ConveyorIrLink:
             self._out.append("EVT,RUN")
         elif text == "비상정지":
             self.run, self.latch = "STOP", "IR"
+            self.ir_lock_pending = self.ir_halted = True
             self._out.append("EVT,STOP,IR")
         elif text == "정지":
             why, self._stop_why = self._stop_why, None
@@ -101,6 +105,7 @@ class ConveyorIrLink:
                 self._out.append(f"EVT,STOP,{self.latch}")
         elif text == "사람 감지됨":
             self.ir = True
+            self.ir_lock_pending = True
             log.warning("우노 적외선 센서: 사람 감지")
         elif text == "감지 해제":
             self.ir = False
@@ -132,14 +137,18 @@ class ModeFollower:
     팀 펌웨어는 게이트웨이 모드 핀·하트비트로 스스로 멈추지만, 간단 펌웨어는 핀을 읽지 않기 때문이다.
     모드 2·3, 신호 끊김(LINK,LOST), 정지 거리(DNG,2)에서 멈춘다.
 
-    다시 출발 (2026-12-05 팀 요청): 벨트가 돌던 중 모드 2(일시 정지)로 멈췄고, 그 뒤 손 3이 OK로 모드 1이 되면 r.
-    모드 3·신호 끊김·정지 거리·적외선·대시보드 정지로 멈췄으면 저절로 출발하지 않는다 (대시보드 '벨트 출발').
+    적외선 → 손 모드 (2026-12-05): 우노 적외선이 사람을 감지하면 게이트웨이에 L3을 보내 손 3을 점검 잠금(3)으로
+    바꾼다 (라디오 lock). 벨트는 우노가 이미 멈췄고, 손 모드를 벨트와 맞추는 용도다 (정지 수단 아님).
+
+    다시 출발 (2026-12-05 팀 요청): 벨트가 돌던 중 모드 2(주먹)·모드 3(손바닥)·적외선으로 멈췄으면, 그 뒤 손 3이
+    모드 1(따봉)이 될 때 r. 손 3은 모드 3에서 바로 1로 가지 않으므로 비상은 관리자 얼굴(→ 2) → 따봉(→ 1) 순서가 된다.
+    신호 끊김·정지 거리·대시보드 정지로 멈췄으면 저절로 출발하지 않는다 (대시보드 '벨트 출발').
     ★ 팀 규격(safety_rules.md: 재가동은 리셋 버튼으로만)과 다르다. 간단 펌웨어 시험·시연에서만 쓴다.
     """
 
     def __init__(self, gateway, belt: ConveyorIrLink):
         self.gateway, self.belt = gateway, belt
-        self.resume_on_auto = False     # 모드 2가 돌던 벨트를 멈췄음 → 모드 1이 되면 다시 출발
+        self.resume_on_auto = False     # 돌던 벨트를 모드 2·3·적외선이 멈췄음 → 모드 1이 되면 다시 출발
 
     def send(self, text: str) -> None:
         self.gateway.send(text)
@@ -148,20 +157,30 @@ class ModeFollower:
         self.resume_on_auto = False
         self.belt.stop(cause)
 
+    def _take_ir(self) -> None:
+        if self.belt.ir_halted:
+            self.belt.ir_halted = False
+            self.resume_on_auto = True
+        if self.belt.ir_lock_pending:
+            self.belt.ir_lock_pending = False
+            log.warning("우노 적외선 사람 감지 → 손 3 점검 잠금(3) 요청 (%s)", p.gateway_lock())
+            self.gateway.send(p.gateway_lock() + "\n")
+
     def read_lines(self) -> list[str]:
+        self._take_ir()
         lines = self.gateway.read_lines()
         for line in lines:
             msg = p.parse_gateway_line(line)
             if msg is None:
                 continue
-            if msg.kind == "MODE" and msg.a == p.Mode.PAUSE:
+            if msg.kind == "MODE" and msg.a in (p.Mode.PAUSE, p.Mode.LOCKOUT):
                 if self.belt.run == "RUN":
                     self.resume_on_auto = True
                 self.belt.stop("MODE")
             elif msg.kind == "MODE" and msg.a == p.Mode.AUTO:
-                # 멈춘 뒤 다른 이유(적외선·대시보드 정지 등)로 바뀌었으면 다시 출발하지 않는다
-                if self.resume_on_auto and self.belt.run == "STOP" and self.belt.latch == "MODE":
-                    log.info("손 3 OK(모드 1) → 일시 정지로 멈췄던 벨트 다시 출발")
+                # 멈춘 뒤 다른 이유(신호 끊김·대시보드 정지 등)로 바뀌었으면 다시 출발하지 않는다
+                if self.resume_on_auto and self.belt.run == "STOP" and self.belt.latch in ("MODE", "IR"):
+                    log.info("손 3 따봉(모드 1) → 주먹·손바닥·적외선으로 멈췄던 벨트 다시 출발")
                     self.belt.send("RESET")
                 self.resume_on_auto = False
             elif msg.kind == "MODE":

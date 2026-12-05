@@ -5,7 +5,7 @@
 //  - 2026-12-02: 모드 1 자동, 2 일시 정지, 3 점검 잠금 (저속 없앰)
 //  - 2026-12-03: 도움 요청·접근 경고 표시를 없애고(안전 기능 정리), 관리자 얼굴 확인을 추가.
 //    점검 잠금(3) 중 WonderCam이 관리자 얼굴(학습 ID ADMIN_FACE_ID)을 FACE_NEED프레임 연속으로 보면
-//    라디오 "auth"=1을 보낸다. 손 3이 이것을 받은 뒤 10초 안에 OK 사인 2초를 보면 일시 정지(2)로 푼다.
+//    라디오 "auth"=1을 보낸다. 손 3은 이것을 받으면 바로 일시 정지(2)로 푼다 (2026-12-05).
 //    얼굴 사진은 WonderCam 본체에만 학습해 두고 노트북·깃허브에 남기지 않는다.
 //  필요한 확장: https://github.com/Hiwonder/StartbitV2
 //              https://github.com/Hiwonder/WonderCam (FACE_ON = true일 때)
@@ -83,7 +83,7 @@ function ledOff() {
 
 function updateLed() {
     if (!linkOk) setColor(80, 0, 80, StartbitRGBColors.Violet)
-    else if (faceOk) setColor(0, 0, 255, StartbitRGBColors.Blue)     // 관리자 확인됨 (손 3에서 OK 2초)
+    else if (faceOk) setColor(0, 0, 255, StartbitRGBColors.Blue)     // 관리자 확인됨 (손 3이 일시 정지로 풂)
     else if (mode == 1) setColor(0, 255, 0, StartbitRGBColors.Green)
     else setColor(255, 0, 0, StartbitRGBColors.Red)
 }
@@ -150,7 +150,7 @@ basic.forever(function () {
 })
 
 // ---------------- 관리자 얼굴 확인 루프 (점검 잠금 중에만) ----------------
-// 얼굴을 확인하는 동안 0.3초마다 auth=1을 보낸다. 손 3은 마지막으로 받은 때부터 10초 동안 OK 2초를 받는다.
+// 얼굴을 확인하는 동안 0.3초마다 auth=1을 보낸다. 손 3은 받으면 바로 일시 정지(2)로 푼다 (2026-12-05).
 // 이 손은 모드를 바꾸지 않는다. 모드의 기준은 계속 손 3이다.
 let lastAuthMs = 0
 basic.forever(function () {

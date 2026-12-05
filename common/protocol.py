@@ -65,7 +65,8 @@ JDG_TO_CODE = {v: k for k, v in CODE_TO_JDG.items()}
 # ---------- 라디오 (protocol.md 1절) ----------
 # micro:bit radio.sendValue(이름, 숫자). 노트북은 라디오를 직접 쓰지 않고 게이트웨이 시리얼로만 본다.
 # 2026-12-03: help(도움 요청) 없앰, auth(손 4 관리자 얼굴 확인 → 손 3 점검 잠금 해제) 추가. dng는 0/2만
-RADIO_NAMES = ("mode", "dng", "jdg", "auth")
+# 2026-12-05: lock(게이트웨이 → 손 3 점검 잠금으로. 간단 벨트 펌웨어의 적외선 사람 감지) 추가
+RADIO_NAMES = ("mode", "dng", "jdg", "auth", "lock")
 
 
 def jdg_value(seq: int, code: str) -> int:
@@ -79,6 +80,15 @@ def encode_judgment(code: str) -> str:
     if code not in CODE_TO_JDG:
         raise ValueError(f"판정 코드는 {CODES} 중 하나: {code!r}")
     return f"J{CODE_TO_JDG[code]}"
+
+
+def gateway_lock() -> str:
+    """노트북 → 게이트웨이: 손 3을 점검 잠금(3)으로 (라디오 lock = 1). 줄바꿈은 보내는 쪽이 붙임.
+
+    간단 벨트 펌웨어(conveyor_ir)에서 우노 적외선이 사람을 감지했을 때만 보낸다 (2026-12-05).
+    정지 수단이 아니다 (벨트는 우노가 이미 멈춤). 손 모드를 벨트와 맞추는 용도.
+    """
+    return "L3"
 
 
 @dataclass(frozen=True)

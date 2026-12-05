@@ -9,6 +9,8 @@
 //  - 2026-12-03: 안전 기능을 핵심만 남김. 접근 경고(주의 거리·"멈춰" 손짓)와 도움 요청(카드 4·로고 터치) 없앰.
 //    초음파는 정지 거리만 본다. 점검 잠금(3) 해제 = 손 4의 관리자 얼굴 확인(라디오 auth) + 여기서 OK 2초
 //    (A+B 버튼은 비상용으로 남김)
+//  - 2026-12-05: 점검 잠금 해제를 얼굴 확인만으로 (OK 2초 없앰) → 일시 정지(2), 그 뒤 OK(따봉)로 출발.
+//    게이트웨이 라디오 lock=1(우노 적외선 사람 감지, 노트북 L3)을 받으면 점검 잠금(3)으로
 //  - 손가락으로 모드를 복창(사람 수신호를 그대로 따라 함), 초음파로 정지 거리 감지
 //  - 이 손이 모드의 "기준"이다. 0.3초마다 모드를 다시 보내고(살아 있음 신호),
 //    이 신호가 끊기면 다른 손과 벨트는 스스로 멈춘다.
@@ -37,21 +39,18 @@
 //    ①·③ 중 활짝·A 버튼·정지 거리 감지면 바로 취소, 주먹은 약 1초 연속이면 취소 (OK 사인 오인식 대비)
 //  일시 정지: 약 0.5초 연속이면 즉시. 점검 잠금: 약 1초 연속.
 //
-//  점검 잠금 해제(점검 잠금 → 일시 정지, 2026-12-03):
+//  점검 잠금 해제(점검 잠금 → 일시 정지, 2026-12-05 바꿈):
 //    ① 손 4 WonderCam이 관리자 얼굴을 확인 → 라디오 "auth"=1 (손 4가 보냄)
-//    ② 받은 뒤 AUTH_MS(10초) 안에 여기서 OK 사인을 2초 유지(80% 이상) + 정지 거리에 사람 없음
-//    → 일시 정지(2). 벨트는 그대로 멈춰 있고, 출발은 OK 2초 + 예고 3초 + 우노 리셋 버튼
-//      (점검 잠금(11)은 우노를 잠그므로 리셋 버튼이 필요. 그냥 일시 정지는 2026-12-05부터 OK만으로 다시 돎).
-//    얼굴 확인 없이 OK를 보이면 거절(noauth). A+B 버튼은 비상용 해제로 남김.
+//    ② 받으면 정지 거리에 사람이 없을 때 바로 일시 정지(2) (예전의 "10초 안에 OK 2초"는 없앰. 따봉 두 번이 길어서)
+//    → 출발은 일시 정지와 같게 OK 2초 + 예고 3초 (팀 펌웨어는 그 뒤 우노 리셋 버튼, 간단 펌웨어는 노트북이 r)
+//    점검 잠금 중의 수신호·카드는 모두 거절(lock). A+B 버튼은 비상용 해제로 남김.
+//  점검 잠금이 되는 경우: 손바닥 수신호·카드 3, 버튼 없음, 라디오 "lock"=1 (게이트웨이: 우노 적외선 사람 감지)
 
 // ---------------- 설정 (★ 표시는 실물에 맞춰 꼭 확인) ----------------
 const RADIO_GROUP = 73       // ★ 손 4대 + 게이트웨이 모두 같은 값
 
 // 정지 거리 (mm). 초음파 시험 뒤 확정. 1번만 감지해도 즉시 멈춤 (주의 거리·경고는 2026-12-03 없앰)
 const STOP_MM = 200          // ★ 정지: 일시 정지(모드 2)로 전환
-
-// 점검 잠금 해제: 손 4의 관리자 얼굴 확인(auth)을 받은 뒤 이 시간 안에 OK 2초 유지
-const AUTH_MS = 10000        // ★
 
 // ★★ 초음파 접근 감지 켜기/끄기 (2026-11-29 탁상 통신 시험용으로 추가)
 // false면 초음파를 읽지 않아 위험 단계가 늘 0이다 → 사람이 다가와도 멈추지 않는다.
@@ -83,6 +82,7 @@ const CLOSE_FINGER = 50
 // 모드: 1 자동, 2 일시 정지, 3 점검 잠금 (2026-12-02 저속 없앰)
 // 라디오: 보냄 "mode"=1~3, "dng"=0 정상/2 정지거리 (1 주의는 2026-12-03 없앰)
 //         받음 "auth"=1 손 4가 관리자 얼굴을 확인함 (점검 잠금 해제에만 씀)
+//              "lock"=1 게이트웨이: 점검 잠금으로 (우노 적외선 사람 감지, 2026-12-05)
 // 아래 "번호"(cand, last, onCommand의 c)는 1·2·3 = 모드, 0 = 없음
 
 // ---------------- 상태 ----------------
@@ -91,7 +91,6 @@ let danger = 0               // 0 정상, 2 정지 거리 안
 let src = 0                  // 0 = 수신호(특징 학습), 1 = 숫자 카드
 let posedKey = -1
 let blinkOn = false
-let authUntil = 0            // 관리자 얼굴 확인이 유효한 시각 (control.millis 기준, 0 = 없음)
 
 let cand = 0                 // 지금 연속으로 보이는 번호 (0 = 없음)
 let candN = 0
@@ -209,7 +208,8 @@ function broadcast() {
 
 // 모드를 바꾸면 진행 중인 올라가기(유지 확인·예고)는 끝낸다
 // why = 바꾼 원인 (기록용): cam2·cam3 수신호, card2·card3 숫자 카드,
-//       up1 2초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제(비상용), face 얼굴+OK 잠금 해제
+//       up1 2초 유지+예고 끝, sonar 초음파 정지 거리, btnA, btnAB 잠금 해제(비상용), face 얼굴 확인 잠금 해제,
+//       ir 게이트웨이 lock (우노 적외선)
 function setMode(m: number, why: string) {
     hold = 0
     count = 0
@@ -221,12 +221,7 @@ function setMode(m: number, why: string) {
     logEv("mode", why)
 }
 
-// 관리자 얼굴 확인이 아직 유효한지
-function authed(): boolean {
-    return authUntil != 0 && control.millis() < authUntil
-}
-
-// why: lock 잠금 중, noauth 얼굴 확인 없이 잠금 해제 시도, near 정지 거리에 사람,
+// why: lock 잠금 중, near 정지 거리에 사람,
 //      pctNN 2초 유지 비율 부족(NN%), cancel 예고 취소
 function reject(why: string) {
     logEv("rej", why)
@@ -279,18 +274,8 @@ function readOnce(): number {
 // ---------------- 확정된 번호 처리 ----------------
 function onCommand(c: number) {
     if (mode == 3) {
-        // 점검 잠금: OK(1)만 받는다. 관리자 얼굴 확인(auth)이 유효할 때만 2초 유지 확인 시작 → 일시 정지(2)
-        if (c != 1) {
-            if (hold != 0) cancelUp()
-            else reject("lock")
-            return
-        }
-        if (hold != 0) return
-        if (!authed()) { reject("noauth"); return }
-        if (danger != 0) { reject("near"); return }
-        hold = c; holdStart = candStart; holdHit = NEED; holdTotal = NEED; holdCol = 0
-        basic.clearScreen()
-        logEv("up", "unlock")
+        // 점검 잠금: 수신호·카드로는 풀 수 없다. 손 4 관리자 얼굴 확인(라디오 auth)으로만 → 일시 정지(2)
+        reject("lock")
         return
     }
     if (c == 2 && mode == 2) {                 // 이미 일시 정지: 진행 중인 올라가기만 취소 (X 표시·기록)
@@ -344,16 +329,8 @@ basic.forever(function () {
             let h = hold
             hold = 0
             if (mode == 3) {
-                // 점검 잠금 해제: 얼굴 확인이 아직 유효하고 정지 거리에 사람이 없을 때만 → 일시 정지(2)
-                if (pct >= HOLD_PCT && danger == 0 && authed()) {
-                    authUntil = 0                           // 한 번 쓰면 끝 (다시 잠그면 얼굴부터 다시)
-                    setMode(2, "face")
-                    beep(523, 150)
-                    beep(784, 150)
-                } else {
-                    reject(danger != 0 ? "near" : (authed() ? "pct" + pct : "noauth"))
-                    last = 0; cand = 0; candN = 0
-                }
+                // 유지 확인 중 점검 잠금이 됨 (라디오 lock 등) → 출발하지 않음
+                updateLed()
             } else if (pct >= HOLD_PCT && danger == 0) {
                 count = h; countStart = now; countN = 0     // ③ 재가동 예고 시작
                 updateLed()
@@ -466,19 +443,21 @@ input.onButtonPressed(Button.AB, function () {
         beep(784, 150)
     }
 })
-// 라디오: 손 4가 관리자 얼굴을 확인함 → AUTH_MS 동안 점검 잠금 해제(OK 2초)를 받는다
+// 라디오
+//  auth: 손 4가 관리자 얼굴을 확인함 → 점검 잠금이면 바로 일시 정지(2) (2026-12-05: OK 2초 없앰)
+//        출발은 그 뒤 평소처럼 OK 2초 + 예고. 확인은 0.3초마다 오지만 2가 된 뒤에는 무시된다
+//  lock: 게이트웨이 → 점검 잠금(3) (우노 적외선이 사람을 감지, 노트북이 L3을 보냄. 2026-12-05)
 radio.onReceivedValue(function (name: string, value: number) {
     if (name == "auth" && value == 1 && mode == 3) {
-        let first = !authed()
-        authUntil = control.millis() + AUTH_MS
-        if (first) {
-            // OK를 얼굴 확인 전부터 들고 있었으면 그때 이미 noauth로 거절되고 last = 1로 남아
-            // 계속 들고 있어도 다시 셈하지 않았다 (2026-12-05 실물: ✓ 뒤 OK가 안 먹힘). 확인을 받는 순간 처음부터 다시 센다
-            cand = 0; candN = 0; last = 0
-            logEv("auth", "face")
-            beep(1047, 120)
-            basic.showIcon(IconNames.Yes)
-        }
+        if (danger != 0) { reject("near"); return }
+        logEv("auth", "face")
+        cand = 0; candN = 0; last = 0           // 들고 있던 수신호는 처음부터 다시 셈 (OK를 들고 있으면 2초 유지 확인부터)
+        setMode(2, "face")
+        beep(523, 150)
+        beep(784, 150)
+    } else if (name == "lock" && value == 1 && mode != 3) {
+        setMode(3, "ir")
+        beep(330, 600)
     }
 })
 // 로고 길게 누르기: 입력 바꾸기 (수신호 F ↔ 숫자 카드 N). 바꾸면 진행 중인 올라가기는 취소

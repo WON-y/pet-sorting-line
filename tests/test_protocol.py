@@ -94,3 +94,9 @@ def test_uno_mode_pins_fail_safe():
 def test_radio_names_2026_12_03():
     # 도움 요청(help) 없앰, 손 4 관리자 얼굴 확인(auth) 추가 (protocol.md 1절)
     assert "auth" in p.RADIO_NAMES and "help" not in p.RADIO_NAMES
+
+
+def test_gateway_lock_2026_12_05():
+    # 간단 벨트 펌웨어 적외선 감지 → 노트북 L3 → 게이트웨이 라디오 lock (protocol.md 1·2절)
+    assert p.gateway_lock() == "L3"
+    assert "lock" in p.RADIO_NAMES

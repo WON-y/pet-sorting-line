@@ -12,8 +12,9 @@
 //    micro:bit GND → 아두이노 GND (반드시 연결)
 //  모드 → (P1,P0): 1 자동 01, 2 일시 정지 00, 3 점검 잠금 11 (10은 안 씀. 2026-12-02 저속 없앰)
 //
-//  노트북 → 게이트웨이 (115200bps, 한 줄씩):  J0 ~ J4
+//  노트북 → 게이트웨이 (115200bps, 한 줄씩):  J0 ~ J4, L3
 //    J0 재검사, J1 투명 적합, J2 내용물 남음, J3 라벨 있음, J4 유색·불투명
+//    L3 손 3을 점검 잠금으로 → 라디오 "lock"=1 (간단 벨트 펌웨어의 적외선 사람 감지, 2026-12-05)
 //  게이트웨이 → 노트북:  ACK,순번,판정 / MODE,n / HELP,0|1 / DNG,0|1|2 / LINK,OK|LOST
 // =====================================================================
 
@@ -103,6 +104,13 @@ function sendJudgement(cls: number) {
 
 serial.onDataReceived(serial.delimiters(Delimiters.NewLine), function () {
     let line = serial.readUntil(serial.delimiters(Delimiters.NewLine)).trim()
+    if (line == "L3") {                    // 손 3 → 점검 잠금 (3번 반복, 손 3은 이미 3이면 무시)
+        for (let k = 0; k < 3; k++) {
+            radio.sendValue("lock", 1)
+            basic.pause(20)
+        }
+        return
+    }
     if (line.length == 2 && line.charAt(0) == "J") {
         let cls = parseInt(line.charAt(1))
         if (cls >= 0 && cls <= 4) {
