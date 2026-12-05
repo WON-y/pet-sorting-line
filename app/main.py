@@ -72,12 +72,15 @@ def build(cfg: dict, mock: bool, video: str | None = None, web: bool = True,
             gateway = gw.link
             helpers.append(gw)
     else:
-        from communication.serial_bridge.links import SerialLink, find_microbit_port
+        from communication.serial_bridge.links import ReconnectingLink, find_microbit_port
 
-        port = scfg.get("gateway_port") or find_microbit_port()   # 비어 있으면 꽂힌 micro:bit 하나를 찾음
+        fixed = scfg.get("gateway_port")
+        port = fixed or find_microbit_port()   # 비어 있으면 꽂힌 micro:bit 하나를 찾음
         if port:
             log.info("게이트웨이 연결: %s (판정 전송 %s)", port, "켜짐" if ctl.sorting else "꺼짐")
-            gateway = SerialLink(port, scfg["baud"])
+            # USB가 빠져도 앱은 계속 (신호 끊김으로 기록 → 다시 연결). 포트를 안 정했으면 다시 찾음
+            gateway = ReconnectingLink(port, scfg["baud"], int(scfg.get("reconnect_interval_ms", 2000)),
+                                       find_port=None if fixed else find_microbit_port)
             if firmware == "conveyor_ir" and not getattr(belt, "is_sim", False):
                 from communication.serial_bridge.conveyor_link import ModeFollower
 

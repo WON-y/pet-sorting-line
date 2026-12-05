@@ -10,6 +10,7 @@ serial:
   baud: 115200
   arduino_firmware: belt_controller   # 우노에 올린 펌웨어. belt_controller: 팀 규격(safety/) / conveyor_ir: 간단 r·s 펌웨어(code/arduino/conveyor_ir_one, 시험·시연용). .env ARDUINO_FIRMWARE가 우선
   arduino_baud: 9600        # conveyor_ir 펌웨어의 시리얼 속도 (belt_controller는 baud를 씀)
+  reconnect_interval_ms: 2000   # 게이트웨이 USB가 끊기면 앱은 계속 돌고(신호 끊김으로 기록) 이 간격으로 다시 연결
 
 mqtt:
   host: localhost           # 노트북 app 기준. 도커 안에서는 mqtt

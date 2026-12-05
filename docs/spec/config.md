@@ -17,6 +17,7 @@
 | `serial.baud` | 115200 | app, 펌웨어 | |
 | `serial.arduino_firmware` | belt_controller | app | 우노 펌웨어 종류 (`ARDUINO_FIRMWARE`). `conveyor_ir`: 간단 r·s 펌웨어(`code/arduino/conveyor_ir_one`)를 `communication/serial_bridge/conveyor_link.py`가 번역. 손 3 정지를 노트북이 대신 보내므로 시험·시연용 |
 | `serial.arduino_baud` | 9600 | app, 펌웨어 | `conveyor_ir` 펌웨어의 시리얼 속도 |
+| `serial.reconnect_interval_ms` | 2000 | app | 게이트웨이 USB가 끊기면 앱을 끄지 않고 `LINK,LOST`로 처리한 뒤 이 간격으로 다시 연결 (`ReconnectingLink`). 끊긴 동안 판정은 손에 가지 않음 |
 | `mqtt.host` / `mqtt.port` | localhost / 1883 | app | 도커 안에서는 `MQTT_HOST=mqtt` |
 | `vision.camera_index` | 1 | vision/bottle, vision/webtest | 판정용 USB 웹캠 번호 (`CAMERA_INDEX`). 노트북마다, 웹캠을 다시 꽂을 때마다 바뀔 수 있음 → 노트북별로 `.env`에 적기 |
 | `vision.model_mode` | split | vision/bottle | `split` 색 모델 + 라벨 모델 / `single` 4클래스 모델 하나 |
