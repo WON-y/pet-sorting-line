@@ -1,9 +1,14 @@
-"""Grad-CAM 그림 (vision/bottle/gradcam.py, classifier._TimmModel.cam)."""
-import numpy as np
-import pytest
-from PIL import Image
+"""Grad-CAM 그림 (vision/bottle/gradcam.py, classifier._TimmModel.cam), 앙상블 판정.
 
-from vision.bottle.gradcam import jet, overlay, panel
+numpy는 requirements-hw.txt에만 있어서, CI(requirements-dev.txt)에는 없으면 이 파일을 건너뛴다.
+"""
+import pytest
+
+np = pytest.importorskip("numpy")
+
+from PIL import Image  # noqa: E402
+
+from vision.bottle.gradcam import jet, overlay, panel  # noqa: E402
 
 
 def test_jet_and_overlay():
