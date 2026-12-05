@@ -97,8 +97,9 @@
 | `GO` | 판정 끝 → 검사 멈춤(`PAUSE`, IR 도착 센서)을 풀고 다시 돌림. 잠김 상태에서는 무시 |
 | `HOLD` | 정지 + 잠김. 다시 돌리려면 리셋 버튼 |
 | `PING` | 연결 확인 |
+| `RESET` | 재가동 요청 (2026-12). 리셋 버튼과 **같은 조건**을 우노가 검사: 모드 핀 `01` + 하트비트 정상 + 비상정지 안 눌림. 통과하면 `EVT,RUN`, 아니면 `RESET,REFUSED,<이유>`. 노트북 앞 대시보드에서만 보낸다 (safety_rules.md 1절 3) |
 
-- 속도는 모드 핀으로만 정한다 (예전 `SPD`, `ARM` 명령은 없앴다). **재가동 명령은 없다.**
+- 속도는 모드 핀으로만 정한다 (예전 `SPD`, `ARM` 명령은 없앴다).
 - 사람이 시리얼 모니터에서 쓰는 조정 명령(`?`, `N800`, `S300`, `A1500`, `D`, `T`, 시험 모드 `1`~`4`)은 `safety/belt_controller.ino` 머리말 참고.
 
 - 우노 → 노트북
@@ -108,7 +109,8 @@
 | `EVT,PAUSE` | `PAUSE`를 받아 검사 멈춤 |
 | `EVT,ARRIVE` | (선택) IR 도착 센서가 병 감지, 스스로 검사 멈춤. 웹캠 감지의 보조 |
 | `EVT,STOP,<cause>` | 정지·잠김. cause: `POWERON`(전원 켬), `HB`(하트비트 끊김), `MODE`(모드 핀 00·11), `ESTOP`(비상정지 감지), `HOLD`(명령), `IR`(IR 커튼 — 지금은 쓰지 않아 나오지 않음) |
-| `EVT,RUN` | 리셋 버튼으로 재가동 완료 |
+| `EVT,RUN` | 리셋 버튼 또는 `RESET`으로 재가동 완료 |
+| `RESET,REFUSED,<이유>` | 재가동 거절. 이유: `no heartbeat`, `estop pressed`, `ir curtain`, `mode not 1`, `not latched`, `test mode`(시험 모드 `T`에서는 버튼으로만) |
 | `STATE,<run>,<speed>` | 주기 상태(1초). run: `RUN`/`STOP`/`PAUSE`, speed: 항상 `N` (저속 `S`는 2026-12-02에 없앰) |
 | `PONG` | |
 
@@ -136,7 +138,9 @@
 | --- | --- | --- |
 | GET | `/health` | `{"ok":true}` |
 | GET | `/api/summary` | 통별 개수, 재검사 수, 정지 횟수, 아차사고 수 |
-| GET | `/api/events?type=&limit=` | 최근 이벤트 목록 |
+| GET | `/api/events?type=&limit=` | 최근 이벤트 목록 (집계 초기화 이후만) |
+| POST | `/api/stats/reset` | (관리자) 집계 초기화: 지금부터 다시 셈. 기록·사진·정답은 지우지 않음. `{"ok":true,"since":{"id","ts"}}` |
+| POST | `/api/stats/restore` | (관리자) 집계 초기화 되돌리기 (처음부터 셈) |
 | GET | `/api/captures?limit=&unlabeled=` | 촬영 사진 목록 (재학습용) |
 | POST | `/api/captures/{id}/label` | `{"label": "clear_label"}` 사람이 확인한 정답. 4클래스, `exclude`(학습에서 뺌), `""`(미확인) |
 | GET | `/api/captures.csv` | 정답 단 사진 목록 (`training/manifest.csv`와 같은 열, source=belt) |
@@ -145,14 +149,36 @@
 | GET | `/api/line/frame.jpg` | 실시간 화면 (판정 구역·박스 표시) |
 | POST | `/api/line/baseline` | 빈 벨트 기준 사진 저장 |
 | POST | `/api/line/roi` | `{"roi": [x1,y1,x2,y2]}` 또는 `{"roi": null}` 판정 구역 (실행 중에만, 계속 쓰려면 settings.yaml) |
+| POST | `/api/line/judge-line` | `{"x": 화면 x}` 또는 `{"x": null}`(구역 가운데) 판정선 위치 (실행 중에만, 계속 쓰려면 settings.yaml `vision.detect.line_x`). `/api/line`의 `vision.trigger`, `vision.line_x` |
 | POST | `/api/line/mask` | `{"on": true}` 또는 `{"on": false}` 실시간 화면의 판정 구역에 차이(mask) 표시 (디버그용, `/api/line`의 `vision.mask`) |
 | POST | `/api/line/capture` | 지금 촬영·판정 |
 | POST | `/api/line/hold` | 우노에 `HOLD` |
-| POST | `/api/line/reset` | **가상 벨트만**: 리셋 버튼 흉내. 실제 우노면 403 |
+| POST | `/api/line/reset` | 가상 벨트: 리셋 버튼 흉내 (`{"result":"OK"}` 등). 실제 우노: **노트북 자신(127.0.0.1)에서 연 화면만** 우노에 `RESET`을 보냄 (`{"result":"SENT"}`), 다른 기기·`dashboard.local_start: false`면 403. 거절 이유는 `/api/line`의 `belt.reset_refused` |
 | POST | `/api/line/mode` | **가상 벨트만**: `{"mode": 1~4}` 손 3 모드 흉내. 실제 우노면 403 |
 | GET | `/api/phone` | 휴대폰 카메라 상태 `{"enabled":true,"urls":[...],"connected":true,"frames":12,"age_ms":80}`. `--phone`이 아니면 `{"enabled":false}` |
 | GET | `/api/phone/qr.svg?i=` | 휴대폰 접속 주소(토큰 포함) QR. `--phone`이 아니면 404 |
 | GET | `/` | 대시보드 화면 (정적 HTML) |
+
+### 6.1 로그인·권한 (2026-12, `dashboard/app/auth.py`)
+
+`.env`에 `SUPABASE_URL`·`SUPABASE_ANON_KEY`가 있으면 켜진다. 없으면 대시보드는 노트북 안(127.0.0.1)에서만 열린다 (`dashboard.host`가 0.0.0.0이어도).
+
+| 메서드 | 경로 | 권한 | 응답 |
+| --- | --- | --- | --- |
+| GET | `/login` | 누구나 | 로그인 화면 |
+| POST | `/api/auth/login` | 누구나 | `{"email","password"}` → `{"ok":true,"email","role"}` + 세션 쿠키 `pet_session` (HttpOnly, SameSite=Strict, https면 Secure). 틀리면 401, 실패가 많으면 429, Supabase에 못 닿으면 503 |
+| POST | `/api/auth/logout` | 로그인 | 세션 지움 |
+| GET | `/api/auth/me` | 로그인 | `{"email","role","login","local","viewer_live","control"}` (`control`: 조작권 `{"email","mine","left_s"}` 또는 null) |
+| POST | `/api/auth/control/release` | 로그인 | 내 조작권 놓기 |
+| GET | `/api/audit?limit=` | 관리자 | 접속·조작 기록 (최신부터) |
+
+- 역할: Supabase 사용자의 `app_metadata.role`이 `admin`이면 관리자, 아니면 일반. 관리 명령 `python -m dashboard.users` (data_and_logging.md 7절).
+- 일반 계정이 볼 수 있는 것 (GET만): `/`, `/api/summary`, `/api/events`, `/api/line`, `/api/line/frame.jpg`(`dashboard.auth.viewer_live`), `/api/auth/me`.
+- **위 목록에 없는 경로는 모두 관리자만** (기본 거부): 모든 시험 버튼(`POST /api/line/*`), 사진 목록·파일·정답(`/api/captures*`, `/captures/*`), 휴대폰 QR(`/api/phone*`), 기록(`/api/audit`).
+- POST는 헤더 `X-Requested-With: pet-dashboard`가 있어야 하고, `Origin`이 있으면 같은 호스트여야 한다 (다른 사이트가 몰래 보내는 요청 차단). 아니면 403.
+- 조작권: `POST /api/line/*`(정지 `hold` 제외)는 한 번에 한 관리자만. 마지막 조작 후 `dashboard.auth.control_lock_s` 동안 다른 관리자는 409. **정지(`hold`)는 조작권과 상관없이 관리자 누구나**.
+- 노트북 자신(127.0.0.1)에서 연 화면은 로그인 없이 관리자 (`dashboard.auth.trust_local`).
+- 이 권한은 웹 화면의 시험 버튼에만 적용된다. 벨트 정지·재가동 규칙(safety_rules.md)은 그대로다.
 
 휴대폰 카메라 서버 (`python -m app --phone`, `https://<노트북IP>:<phone.port>`, 자체 서명 인증서, 같은 와이파이에만):
 

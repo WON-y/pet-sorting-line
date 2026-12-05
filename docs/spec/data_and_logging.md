@@ -45,6 +45,8 @@ CREATE TABLE captures (
 | 아차사고 | `WARN` + `STOP` 수, 시간대별 |
 | 모드 변경 기록 | `MODE` 목록 |
 
+- **집계 초기화** (대시보드 버튼, 관리자): 기록을 지우지 않고 SQLite `meta` 표에 `stats_since = {"id": 누른 순간의 마지막 이벤트 id, "ts": 시각}`만 남긴다. 집계(`/api/summary`)와 최근 이벤트는 이 id보다 뒤의 것만 센다. 사진 수·정답 수는 재학습용이라 초기화와 상관없이 전체. "되돌리기"는 표시를 지운다. Supabase 사본은 그대로.
+
 ## 3. 학습 데이터 (training)
 
 - 원본 이미지는 **깃허브에 올리지 않는다.** 팀 공유 드라이브에 둔다.
@@ -139,3 +141,43 @@ alter table captures enable row level security;
 ```
 
 Storage → New bucket → 이름 `captures`, **Public 끔**.
+
+## 7. 대시보드 계정·접속 기록 (2026-12)
+
+### 계정 (Supabase Auth)
+
+- 계정·비밀번호는 **Supabase Auth**에 둔다. 비밀번호는 Supabase가 해싱해 저장하고, 노트북·SQLite에는 비밀번호를 저장하지 않는다.
+- 받는 정보는 **이메일과 비밀번호뿐**이다 (이름·전화번호 받지 않음).
+- 역할은 `app_metadata.role` (`admin` / 없으면 일반). secret 키로만 바뀌어 사용자가 스스로 관리자가 될 수 없다.
+- 로그인하면 노트북이 무작위 세션 값을 만들어 쿠키로 준다. 세션은 노트북 메모리에만 있다 (프로그램을 다시 켜면 다시 로그인). Supabase 토큰·키는 브라우저에 주지 않는다.
+
+Supabase 대시보드에서 한 번:
+
+1. Authentication → Sign In / Providers → **Allow new users to sign up 끔** (아무나 가입 못 하게, 계정은 관리자가 만든다)
+2. Project Settings → API Keys → publishable(또는 anon) 키를 노트북 `.env`의 `SUPABASE_ANON_KEY`에
+3. 계정 만들기 (노트북에서):
+
+```bash
+py -m dashboard.users add 팀원@example.com --admin   # 관리자 (비밀번호는 화면에 안 보이게 두 번 입력)
+py -m dashboard.users add 손님@example.com            # 일반 (보기만)
+py -m dashboard.users list
+py -m dashboard.users role 손님@example.com admin     # 역할 바꾸기 (다음 로그인부터)
+py -m dashboard.users remove 손님@example.com
+```
+
+### 접속·조작 기록 (SQLite `audit`)
+
+```sql
+CREATE TABLE audit (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts      TEXT NOT NULL,     -- ISO 8601, KST
+  ip      TEXT,              -- 접속한 기기 주소
+  email   TEXT, role TEXT,   -- 누가 (노트북 자신은 "노트북(로컬)")
+  action  TEXT NOT NULL,     -- 로그인, 로그아웃, POST /api/line/hold ...
+  ok      INTEGER NOT NULL,  -- 1 성공, 0 실패·거부
+  detail  TEXT               -- 실패 이유, 응답 코드
+);
+```
+
+- 로그인 성공·실패, 로그아웃, 관리자 조작(POST), 권한 없는 조작 시도, 다른 사이트에서 온 요청을 남긴다.
+- **비밀번호·세션 값은 남기지 않는다.** Supabase에는 올리지 않는다 (노트북 SQLite에만). 대시보드 "접속·조작 기록"(관리자만)에서 본다.

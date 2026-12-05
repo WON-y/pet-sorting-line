@@ -160,6 +160,15 @@ class CameraVision:
             roi = [x1, y1, x2, y2]
         self.detector.set_roi(roi)
 
+    def set_line(self, x) -> None:
+        """판정선 위치 (화면 x). None이면 판정 구역 가운데."""
+        if x is not None:
+            w, _h = self.size()
+            x = int(x)
+            if not 0 <= x < w:
+                raise ValueError("판정선이 화면 밖입니다")
+        self.detector.set_line(x)
+
     def set_mask_view(self, on: bool) -> None:
         """대시보드 실시간 화면에 차이(mask)를 보여 줄지 (디버그용)."""
         self.show_mask = bool(on)
@@ -170,7 +179,10 @@ class CameraVision:
                 "roi": self.detector.roi, "baseline": self.detector.baseline is not None,
                 "learning": self.detector.learning_info(), "baseline_check": self.detector.check,
                 "detect": self.det.status, "box": self.det.box, "model": model_status(self.vcfg),
-                "mask": self.show_mask, "camera": "lost" if self.lost else "ok"}
+                "mask": self.show_mask, "camera": "lost" if self.lost else "ok",
+                "trigger": self.detector.trigger,
+                "line_x": self.detector.effective_line_x(w) if self.detector.trigger == "line" else None,
+                "line_set": self.detector.line_x is not None}
 
     # ---- 촬영·판정 ----
     def capture(self) -> tuple[Image.Image, Image.Image, tuple | None]:
@@ -197,10 +209,16 @@ class CameraVision:
             self._draw_mask(show)
         if roi:
             cv2.rectangle(show, (roi[0], roi[1]), (roi[2], roi[3]), (0, 255, 255), 3)
+        if self.detector.trigger == "line":                 # 판정선 (분홍 세로선)
+            lx = self.detector.effective_line_x(show.shape[1])
+            y1, y2 = (roi[1], roi[3]) if roi else (0, show.shape[0])
+            cv2.line(show, (lx, y1), (lx, y2), (255, 0, 255), 3)
         if self.det.box:
             x, y, w, h = self.det.box
             color = (0, 255, 0) if self.det.status == "INSIDE" else (255, 200, 0)
             cv2.rectangle(show, (x, y), (x + w, y + h), color, 3)
+            if self.detector.trigger == "line":             # 박스 중심 (이 점이 선을 넘으면 판정)
+                cv2.circle(show, (x + w // 2, y + h // 2), 8, color, -1)
         scale = PREVIEW_WIDTH / show.shape[1]
         if scale < 1:
             show = cv2.resize(show, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)

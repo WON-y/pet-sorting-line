@@ -16,7 +16,8 @@ Action 형식:
 예전 방식 (app.stop_to_judge: true, 판정할 때 벨트를 멈춤):
   IDLE ─(웹캠 도착 감지 → PAUSE / IR 도착 / 수동 촬영)→ SETTLE ─(settle_ms)→ CAPTURE
   CAPTURE ─(판정)→ [sorting이면 J0~J4 → WAIT_ACK ─(게이트웨이 ACK)] → RESUME_WAIT ─(resume_delay_ms, GO)→ LEAVE
-이 프로그램은 재가동 명령을 보내지 않는다. 잠긴 벨트는 리셋 버튼으로만 다시 돈다.
+이 상태 머신은 재가동 명령을 보내지 않는다. 잠긴 벨트는 리셋 버튼, 또는 노트북 앞 대시보드의 "출발"(우노에 RESET,
+우노가 리셋 버튼과 같은 조건 검사)로만 다시 돈다 (safety_rules.md 1절 3).
 """
 from __future__ import annotations
 
@@ -48,6 +49,7 @@ class LineController:
         self.belt = "STOP"            # 우노 상태: RUN, PAUSE, STOP (켜면 잠김)
         self.speed = "N"
         self.stop_cause: str | None = None
+        self.reset_refused: str | None = None     # 마지막 재가동 요청이 거절된 이유 (RESET,REFUSED)
         self.help = 0                 # 도움 요청 (손 3 help)
         self.link: bool | None = None  # 손 3 신호를 게이트웨이가 받는 중인지 (게이트웨이 소식이 없으면 None)
         self.state = "IDLE"           # IDLE, SETTLE, CAPTURE, WAIT_ACK, RESUME_WAIT, LEAVE
@@ -260,6 +262,9 @@ class LineController:
 
     # ---------- 우노 ----------
     def on_arduino(self, parts: tuple[str, ...], now_ms: int) -> list[Action]:
+        if parts[0] == "RESET":                     # RESET,REFUSED,<이유>: 재가동 거절 (대시보드에 보여 줌)
+            self.reset_refused = parts[2] if len(parts) > 2 else "unknown"
+            return []
         if parts[0] == "STATE" and len(parts) >= 3:
             if parts[1] in p.BELT_STATES:
                 self.belt, self.speed = parts[1], parts[2]
@@ -282,7 +287,7 @@ class LineController:
             self.stop_cause = parts[2] if len(parts) > 2 else "UNKNOWN"
             return [self._safety(2, "STOP", self.stop_cause)] + self._abort("stop")
         elif kind == "RUN":
-            self.belt, self.stop_cause = "RUN", None
+            self.belt, self.stop_cause, self.reset_refused = "RUN", None, None
             if self.danger == p.Danger.STOP:
                 self.danger = p.Danger.NONE
             return [self._safety(0, "RUN", "RESET")]

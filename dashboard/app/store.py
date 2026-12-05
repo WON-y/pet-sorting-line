@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS captures (
   label TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_captures_label ON captures(label);
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL, ip TEXT, email TEXT, role TEXT,
+  action TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 CLASSES = ("clear_nolabel", "clear_label", "color_nolabel", "color_label")   # modes_and_states.md 4절
@@ -58,22 +65,50 @@ class Store:
             self.conn.commit()
         return event_id
 
+    # ---------- 집계 초기화 (기록은 지우지 않고 "여기부터 센다" 표시만) ----------
+    def since(self) -> dict | None:
+        """집계 시작 표시 {"id": 이 id보다 큰 이벤트만 셈, "ts": 누른 시각} 또는 None(처음부터)."""
+        with self.lock:
+            row = self.conn.execute("SELECT value FROM meta WHERE key = 'stats_since'").fetchone()
+        return json.loads(row[0]) if row else None
+
+    def reset_stats(self, ts: str) -> dict:
+        with self.lock:
+            last = self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+            mark = {"id": last, "ts": ts}
+            self.conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('stats_since', ?)", (json.dumps(mark),))
+            self.conn.commit()
+        return mark
+
+    def restore_stats(self) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM meta WHERE key = 'stats_since'")
+            self.conn.commit()
+
+    def _since_id(self) -> int:
+        s = self.since()
+        return int(s["id"]) if s else 0
+
     def events(self, etype: str | None = None, limit: int = 50) -> list[dict]:
-        q, args = "SELECT * FROM events", []
+        q, args = "SELECT * FROM events WHERE id > ?", [self._since_id()]
         if etype:
-            q, args = q + " WHERE type = ?", [etype]
+            q, args = q + " AND type = ?", [*args, etype]
         q += " ORDER BY id DESC LIMIT ?"
         with self.lock:
             rows = self.conn.execute(q, [*args, limit]).fetchall()
         return [dict(r) | {"payload": json.loads(r["payload"])} for r in rows]
 
     def summary(self) -> dict:
+        since = self.since()
+        sid = int(since["id"]) if since else 0
         with self.lock:
             codes = {r[0]: r[1] for r in self.conn.execute(
-                "SELECT json_extract(payload,'$.code'), COUNT(*) FROM events WHERE type='JUDGMENT' GROUP BY 1")}
+                "SELECT json_extract(payload,'$.code'), COUNT(*) FROM events WHERE type='JUDGMENT' AND id > ?"
+                " GROUP BY 1", (sid,))}
             stops = {r[0]: r[1] for r in self.conn.execute(
-                "SELECT json_extract(payload,'$.cause'), COUNT(*) FROM events WHERE type='STOP' GROUP BY 1")}
-            warns = self.conn.execute("SELECT COUNT(*) FROM events WHERE type='WARN'").fetchone()[0]
+                "SELECT json_extract(payload,'$.cause'), COUNT(*) FROM events WHERE type='STOP' AND id > ? GROUP BY 1",
+                (sid,))}
+            warns = self.conn.execute("SELECT COUNT(*) FROM events WHERE type='WARN' AND id > ?", (sid,)).fetchone()[0]
             caps = self.conn.execute(
                 "SELECT COUNT(*), SUM(label != ''), SUM(label != '' AND label != 'exclude' AND label != pred_cls)"
                 " FROM captures").fetchone()
@@ -85,6 +120,7 @@ class Store:
             "stops": sum(stops.values()), "stops_by_cause": stops,
             "near_miss": warns + sum(stops.values()),
             "captures": {"total": caps[0] or 0, "labeled": caps[1] or 0, "wrong": caps[2] or 0},
+            "since": since,          # 집계 초기화 시각 (None = 처음부터). 사진·정답 수는 초기화와 상관없이 전체
         }
 
     # ---------- 재학습용 사진 ----------
@@ -121,3 +157,16 @@ class Store:
                 "has_content": "", "split": "", "removed": "" if known else "review",
             })
         return out
+
+    # ---------- 감사 기록 (로그인·조작, dashboard/app/auth.py) ----------
+    def add_audit(self, ts: str, ip: str, email: str, role: str, action: str, ok: bool, detail: str = "") -> None:
+        """누가·언제·무엇을 했는지. 비밀번호·세션 값은 넣지 않는다."""
+        with self.lock:
+            self.conn.execute("INSERT INTO audit (ts, ip, email, role, action, ok, detail) VALUES (?,?,?,?,?,?,?)",
+                              (ts, ip, email, role, action, int(ok), detail))
+            self.conn.commit()
+
+    def audit(self, limit: int = 100) -> list[dict]:
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) | {"ok": bool(r["ok"])} for r in rows]

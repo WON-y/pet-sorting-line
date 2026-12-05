@@ -4,6 +4,9 @@
 1) 노트북 하나 (기본): `python -m app`이 이 앱을 같은 프로그램 안에서 띄우고, handle_message로 바로 기록한다.
    attach_line()으로 라인 실행기를 붙이면 실시간 화면·시험 버튼(/api/line/...)이 열린다.
 2) 도커 (선택): uvicorn으로 따로 띄우면 MQTT `pet/#`을 구독해 기록한다. 이때 /api/line은 503.
+
+로그인·권한 (auth.py, protocol.md 6.1절): init(..., guard=)로 Guard를 주면 켜진다.
+관리자는 시험 버튼·사진 정답, 일반 계정은 보기만. guard가 없으면 예전처럼 모두 허용 → 노트북 안(127.0.0.1)에만 연다.
 """
 from __future__ import annotations
 
@@ -13,13 +16,15 @@ import json
 import logging
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import auth
 from .store import LABELS, MANIFEST_COLUMNS, Store
 
 log = logging.getLogger("dashboard")
@@ -32,15 +37,18 @@ capture_dir: Path
 latest_state: dict = {}
 line = None            # app.line.LineRunner (노트북 하나로 실행할 때만)
 mirror = None          # supabase_mirror.SupabaseMirror (SUPABASE_URL·키가 있을 때만, 사본 기록)
+guard: auth.Guard | None = None   # 로그인·권한 (SUPABASE_URL·SUPABASE_ANON_KEY가 있을 때만)
 
 
-def init(db_path: str, captures: str = "data/captures", supabase=None) -> None:
-    """DB 파일과 사진 폴더를 정한다. 폴더가 없으면 만든다. supabase: 사본을 올릴 SupabaseMirror (선택)."""
-    global store, capture_dir, mirror
+def init(db_path: str, captures: str = "data/captures", supabase=None, login: auth.Guard | None = None) -> None:
+    """DB 파일과 사진 폴더를 정한다. 폴더가 없으면 만든다. supabase: 사본을 올릴 SupabaseMirror (선택).
+    login: 로그인·권한 Guard (선택). 없으면 모두 허용 (노트북 안에서만 열 것)."""
+    global store, capture_dir, mirror, guard
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     store = Store(db_path)
     capture_dir = Path(captures)
     mirror = supabase
+    guard = login
 
 
 def attach_line(runner) -> None:
@@ -97,7 +105,117 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="pet-sorting-line dashboard", lifespan=lifespan)
+app = FastAPI(title="pet-sorting-line dashboard", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+# ---------- 로그인·권한 (auth.py) ----------
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _audit(ip: str, user: auth.User | None, action: str, ok: bool, detail: str = "") -> None:
+    try:
+        store.add_audit(_now(), ip, user.email if user else "", user.role if user else "", action, ok, detail)
+    except Exception as e:  # 기록 실패로 화면이 죽지 않게
+        log.warning("감사 기록 실패: %s", e)
+
+
+def _deny(status: int, detail: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+@app.middleware("http")
+async def access_control(request: Request, call_next):
+    """모든 요청을 여기서 먼저 검사한다: 쿠키 세션 → 역할 → (조작이면) 조작권. 목록에 없는 경로는 관리자만."""
+    if guard is None:
+        return await call_next(request)
+    method, path = request.method, request.url.path
+    ip = request.client.host if request.client else ""
+    if not auth.csrf_ok(method, request.headers, request.headers.get("host")):
+        _audit(ip, None, f"{method} {path}", False, "CSRF")
+        return _deny(403, "허용되지 않은 요청입니다 (대시보드 화면을 새로 고치세요)")
+    need = auth.required_role(method, path, guard.viewer_live)
+    if need == "public":
+        return await call_next(request)
+    user = guard.current(request.cookies.get(auth.COOKIE), ip)
+    if user is None:
+        if method == "GET" and not path.startswith(("/api/", "/captures/")):
+            return RedirectResponse("/login", status_code=303)
+        return _deny(401, "로그인이 필요합니다")
+    if need == "admin" and not user.admin:
+        if method != "GET":
+            _audit(ip, user, f"{method} {path}", False, "관리자 아님")
+        return _deny(403, "관리자만 할 수 있습니다")
+    if auth.needs_control(method, path):
+        try:
+            guard.take_control(user)
+        except auth.AuthError as e:
+            return _deny(e.status, str(e))
+    request.state.user = user
+    resp = await call_next(request)
+    if method == "POST" and not path.startswith("/api/auth/"):
+        _audit(ip, user, f"POST {path}", resp.status_code < 400, str(resp.status_code))
+    return resp
+
+
+def _user(request: Request) -> auth.User:
+    return getattr(request.state, "user", None) or auth.User("노트북(로컬)", "admin", "local")
+
+
+@app.get("/login")
+def login_page() -> Response:
+    if guard is None:
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(STATIC / "login.html", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/auth/login")
+def login(request: Request, email: str = Body(""), password: str = Body("")) -> Response:
+    if guard is None:
+        raise HTTPException(404, "로그인이 꺼져 있습니다")
+    ip = request.client.host if request.client else ""
+    try:
+        user = guard.sign_in(email, password, ip)
+    except auth.AuthError as e:
+        _audit(ip, auth.User(email.strip().lower()[:254], ""), "로그인", False, str(e))
+        return _deny(e.status, str(e))
+    _audit(ip, user, "로그인", True)
+    resp = JSONResponse({"ok": True, "email": user.email, "role": user.role})
+    resp.set_cookie(auth.COOKIE, user.sid, max_age=int(guard.session_s), httponly=True, samesite="strict",
+                    secure=guard.secure_cookie, path="/")
+    return resp
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request) -> Response:
+    user = _user(request)
+    if guard is not None and user.sid != "local":
+        guard.sign_out(user.sid)
+        _audit(request.client.host if request.client else "", user, "로그아웃", True)
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(auth.COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/auth/me")
+def me(request: Request) -> dict:
+    user = _user(request)
+    return {"email": user.email, "role": user.role, "login": guard is not None, "local": user.sid == "local",
+            "viewer_live": guard.viewer_live if guard else True, "local_start": local_start,
+            "control": guard.control_info(user) if guard else None}
+
+
+@app.post("/api/auth/control/release")
+def release_control(request: Request) -> dict:
+    if guard is not None:
+        guard.release_control(_user(request))
+    return {"ok": True}
+
+
+@app.get("/api/audit")
+def audit_log(limit: int = 100) -> list[dict]:
+    return store.audit(min(limit, 500))
+
 
 
 @app.get("/health")
@@ -109,6 +227,19 @@ def health() -> dict:
 def summary() -> dict:
     return store.summary() | {"state": latest_state, "line": line is not None,
                               "supabase": mirror.info() if mirror is not None else None}
+
+
+@app.post("/api/stats/reset")
+def stats_reset() -> dict:
+    """집계 초기화: 지금부터 다시 셈. 기록(SQLite·Supabase)·사진·정답은 지우지 않는다 (되돌리기 가능)."""
+    return {"ok": True, "since": store.reset_stats(_now())}
+
+
+@app.post("/api/stats/restore")
+def stats_restore() -> dict:
+    """초기화 되돌리기: 처음부터 다시 셈."""
+    store.restore_stats()
+    return {"ok": True}
 
 
 @app.get("/api/events")
@@ -201,9 +332,20 @@ def phone_qr(i: int = 0) -> Response:
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
+local_start = True     # 실제 벨트 출발 버튼 (노트북 앞에서만). app이 settings dashboard.local_start로 정함
+
+
+def _is_local(request: Request) -> bool:
+    """노트북 자신(127.0.0.1)에서 연 화면인지. 로그인 계정이 다른 기기에서 보낸 요청은 아님."""
+    host = request.client.host if request.client else ""
+    user = getattr(request.state, "user", None)
+    return host in auth.LOCAL_HOSTS and (user is None or user.sid == "local")
+
+
 @app.post("/api/line/{action}")
-def line_action(action: str, body: Annotated[dict | None, Body()] = None) -> dict:
-    """시험 버튼. 실제 우노가 연결돼 있으면 재가동(reset)·모드는 막는다 (재가동은 리셋 버튼으로만)."""
+def line_action(action: str, request: Request, body: Annotated[dict | None, Body()] = None) -> dict:
+    """시험 버튼. 실제 우노: 모드는 막고, 재가동(reset)은 노트북 앞에서 연 화면만.
+    우노가 리셋 버튼과 같은 조건(모드 1, 하트비트, 비상정지)을 다시 검사한다."""
     r = _line()
     body = body or {}
     from app.line import now_ms
@@ -219,6 +361,11 @@ def line_action(action: str, body: Annotated[dict | None, Body()] = None) -> dic
             if roi is not None and (not isinstance(roi, list) or len(roi) != 4):
                 raise HTTPException(400, "roi는 [x1, y1, x2, y2] 또는 null")
             r.call(lambda: r.vision.set_roi(roi))
+        elif action == "judge-line":   # 판정선 위치 {"x": 화면 x} 또는 {"x": null}(구역 가운데)
+            x = body.get("x")
+            if x is not None and (not isinstance(x, (int, float)) or isinstance(x, bool)):
+                raise HTTPException(400, "x는 숫자 또는 null")
+            r.call(lambda: r.vision.set_line(x))
         elif action == "mask":
             on = body.get("on")
             if not isinstance(on, bool):
@@ -229,9 +376,18 @@ def line_action(action: str, body: Annotated[dict | None, Body()] = None) -> dic
         elif action == "hold":
             r.call(lambda: r.execute([("arduino", "HOLD")]))
         elif action == "reset":
-            if not sim:
-                raise HTTPException(403, "실제 우노는 리셋 버튼으로만 재가동합니다")
-            return {"ok": True, "result": r.call(r.belt.press_reset)}
+            if sim:
+                return {"ok": True, "result": r.call(r.belt.press_reset)}
+            if not local_start:
+                raise HTTPException(403, "실제 우노는 리셋 버튼으로만 재가동합니다 (dashboard.local_start: false)")
+            if not _is_local(request):
+                raise HTTPException(403, "실제 벨트 출발은 노트북 앞에서 연 대시보드에서만 할 수 있습니다")
+
+            def send_reset():
+                r.ctl.reset_refused = None
+                r.execute([("arduino", "RESET")])
+            r.call(send_reset)
+            return {"ok": True, "result": "SENT"}   # 결과는 우노가 EVT,RUN 또는 RESET,REFUSED로 알려 줌
         elif action == "mode":
             if not sim:
                 raise HTTPException(403, "실제 라인의 모드는 손 3 수신호·카드로만 바꿉니다")

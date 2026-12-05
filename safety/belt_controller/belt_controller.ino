@@ -15,8 +15,9 @@
  *   1) 전원을 켰을 때                     2) micro:bit 살아 있음 신호(하트비트)가 끊겼을 때
  *   3) 모드 핀이 자동(01)이 아닐 때 — 정지(00)·점검 잠금(11)·안 쓰는 값(10). 손 3의 정지 거리 감지·주먹 수신호·잠금, 선 빠짐(11) 포함
  *   4) 비상정지 버튼 (감지 배선을 했을 때)   5) 노트북 HOLD 명령   6) (선택) IR 커튼
- *   잠김은 "모드 핀이 자동(01)" + "하트비트 정상" + "리셋 버튼"이 모두 맞아야만 풀린다.
- *   노트북·시리얼로는 풀 수 없다. 비상정지 버튼은 이 프로그램과 상관없이 12V 전원을 직접 끊도록 배선한다.
+ *   잠김은 "모드 핀이 자동(01)" + "하트비트 정상" + "리셋 버튼 또는 노트북 RESET 명령"이 모두 맞아야만 풀린다.
+ *   RESET 명령은 리셋 버튼과 같은 검사(tryClearLatch)를 거친다. 노트북은 대시보드를 노트북 앞에서 연 사람만 보낸다
+ *   (2026-12, safety_rules.md 1절 3). 비상정지 버튼은 이 프로그램과 상관없이 12V 전원을 직접 끊도록 배선한다.
  *
  * 배선 (safety/README.md 핀 표와 같게)
  *   TB6600 PUL+ → D3,  DIR+ → D4,  ENA+ → D5,  PUL-/DIR-/ENA- → GND
@@ -28,8 +29,8 @@
  *   (선택) 비상정지 보조 접점: D11 ↔ GND (평소 닫힘 = LOW, 눌림 = HIGH)
  *
  * 시리얼 (115200bps, 줄 끝: 새 줄)
- *   노트북 → 우노:  PAUSE  GO  HOLD  PING                       (protocol.md 4절)
- *   우노 → 노트북:  EVT,STOP,<원인>  EVT,RUN  EVT,PAUSE  EVT,ARRIVE  STATE,<RUN|PAUSE|STOP>,N  PONG
+ *   노트북 → 우노:  PAUSE  GO  HOLD  PING  RESET                (protocol.md 4절)
+ *   우노 → 노트북:  EVT,STOP,<원인>  EVT,RUN  EVT,PAUSE  EVT,ARRIVE  STATE,<RUN|PAUSE|STOP>,N  PONG  RESET,REFUSED,<이유>
  *   사람용 조정:    ?  상태 출력      N800  자동 속도(스텝/초)   A1500  가속도
  *                   D  방향 반대로    T  시험 모드 켜기/끄기   1~3  (시험 모드에서만) 모드 지정 (1 자동, 2 정지, 3 잠금)
  *   ※ 시험 모드는 micro:bit 없이 속도·방향을 맞추는 용도다. 하트비트 검사를 건너뛰므로 사람이 옆에 있을 때만 쓴다.
@@ -201,7 +202,7 @@ bool resetPressedEdge() {
   return false;
 }
 
-// 재가동: 리셋 버튼으로만. 모드 핀이 자동(카드·수신호 1), 하트비트 정상, 위험 없음일 때만
+// 재가동: 리셋 버튼 또는 노트북 RESET 명령. 모드 핀이 자동(카드·수신호 1), 하트비트 정상, 위험 없음일 때만
 void tryClearLatch() {
   if (latch == L_NONE) return;
   if (!testMode && !hbOk)                  { Serial.println(F("RESET,REFUSED,no heartbeat")); return; }
@@ -220,7 +221,7 @@ void handleCommand(String cmd) {
   cmd.trim();
   if (cmd.length() == 0) return;
 
-  // 노트북 명령 (protocol.md 4절). 재가동 명령은 없다
+  // 노트북 명령 (protocol.md 4절)
   if (cmd == "PAUSE") {
     if (latch == L_NONE && !paused) {
       paused = true;
@@ -232,6 +233,13 @@ void handleCommand(String cmd) {
   if (cmd == "GO")   { if (latch == L_NONE) paused = false; return; }   // 잠김이면 무시
   if (cmd == "HOLD") { setLatch(L_HOLD); return; }
   if (cmd == "PING") { Serial.println(F("PONG")); return; }
+  // 재가동 요청: 리셋 버튼과 똑같은 조건 검사 (모드 01, 하트비트, 비상정지, IR 커튼). 안 맞으면 RESET,REFUSED
+  if (cmd == "RESET") {
+    if (latch == L_NONE) { Serial.println(F("RESET,REFUSED,not latched")); return; }
+    if (testMode)        { Serial.println(F("RESET,REFUSED,test mode")); return; }   // 시험 모드는 하트비트를 안 보므로 버튼으로만
+    tryClearLatch();
+    return;
+  }
 
   // 사람용 조정 명령
   char c = toupper(cmd.charAt(0));
@@ -369,7 +377,7 @@ void loop() {
   if (!testMode && !hbOk) setLatch(L_HEARTBEAT);
   if (mode != M_NORMAL) setLatch(L_MODE);         // 00·10·11 모두 정지 (10 = 안 쓰는 값)
 
-  // 3) 재가동: 리셋 버튼으로만
+  // 3) 재가동: 리셋 버튼 (노트북 RESET 명령은 handleCommand에서 같은 tryClearLatch로)
   if (resetPressedEdge()) tryClearLatch();
 
   // 4) 도착 센서 (선택)
