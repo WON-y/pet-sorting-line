@@ -28,14 +28,49 @@ def test_sim_belt_pause_go_and_stops():
     assert b.run == "PAUSE" and "EVT,PAUSE" in b.read_lines()
     b.send("GO\n")
     assert b.run == "RUN"
-    b.set_mode(2)                                # 손 3 일시 정지 (사람 접근 등)
+    b.set_mode(3)                                # 손 3 점검 잠금 (손바닥)
     assert b.run == "STOP" and "EVT,STOP,MODE" in b.read_lines()
     b.set_mode(1)
     b.send("GO\n")
-    assert b.run == "STOP"                       # GO로는 잠김이 풀리지 않음
+    assert b.run == "STOP"                       # 모드 1·GO로는 잠김이 풀리지 않음
     b.press_reset()
     b.send("HOLD\n")
     assert b.run == "STOP" and b.latch == "HOLD"
+
+
+def test_sim_belt_mode_2_pause_resumes_on_mode_1_without_reset():
+    """일시 정지(00, 주먹)는 잠그지 않는다. OK(모드 1)가 오면 리셋 버튼 없이 다시 돈다 (2026-12-05)."""
+    b = SimBelt()
+    b.press_reset()
+    b.read_lines()
+    b.set_mode(2)
+    assert b.run == "STOP" and b.latch is None and b.read_lines() == ["EVT,STOP,MODE"]
+    assert b.press_reset() == "NOT_LATCHED"
+    b.set_mode(1)
+    assert b.run == "RUN" and b.read_lines() == ["EVT,RUN"]
+
+
+def test_sim_belt_lock_then_pause_then_ok_still_needs_reset():
+    """점검 잠금(11) 뒤에는 일시 정지(2)를 거쳐 OK(1)가 와도 리셋 버튼이 있어야 돈다."""
+    b = SimBelt()
+    b.press_reset()
+    b.set_mode(3)
+    b.set_mode(2)
+    b.set_mode(1)
+    assert b.run == "STOP" and b.latch == "MODE"
+    assert b.press_reset() == "OK" and b.run == "RUN"
+
+
+def test_sim_belt_latch_during_pause_needs_reset():
+    """일시 정지 중 하트비트 끊김 등으로 잠기면 OK만으로는 안 돈다."""
+    b = SimBelt()
+    b.press_reset()
+    b.set_mode(2)
+    b.trip("HB")
+    b.read_lines()
+    b.set_mode(1)
+    assert b.run == "STOP" and b.read_lines() == []
+    assert b.press_reset() == "OK" and b.run == "RUN"
 
 
 # ---------- 도착 감지 ----------

@@ -13,15 +13,17 @@
  *
  * 안전: 아래 경우에는 즉시(감속 없이) 멈추고 "잠김" 상태가 된다.
  *   1) 전원을 켰을 때                     2) micro:bit 살아 있음 신호(하트비트)가 끊겼을 때
- *   3) 모드 핀이 자동(01)이 아닐 때 — 정지(00)·점검 잠금(11)·안 쓰는 값(10). 손 3의 정지 거리 감지·주먹 수신호·잠금, 선 빠짐(11) 포함
+ *   3) 모드 핀이 점검 잠금(11)·안 쓰는 값(10)일 때 — 손바닥 수신호, 선 빠짐(11) 포함
  *   4) 비상정지 버튼 (감지 배선을 했을 때)   5) 노트북 HOLD 명령   6) IR 손 감지 센서 (2026-12-05 켬)
  *   잠김은 "모드 핀이 자동(01)" + "하트비트 정상" + "리셋 버튼"이 모두 맞아야만 풀린다.
  *   노트북·시리얼로는 풀 수 없다. 비상정지 버튼은 이 프로그램과 상관없이 12V 전원을 직접 끊도록 배선한다.
+ *   일시 정지(모드 핀 00, 주먹 수신호)는 즉시 멈추지만 잠그지 않는다. 모드 핀이 01(OK 사인 2초)로 돌아오면
+ *   리셋 버튼 없이 다시 돈다 (2026-12-05 바꿈). 하트비트가 끊기면 잠김이므로 게이트웨이가 죽었다 살아나도 혼자 돌지 않는다.
  *
  * 배선 (safety/README.md 핀 표와 같게)
  *   2026-12-05 핀 바꿈: 팀원이 시험한 conveyor_ir_one.ino의 실물 배선(PUL D5, DIR D2, ENA D8, IR D12)을 그대로 쓰려고
  *   통합본 핀을 맞췄다. 겹치던 하트비트 D8 → D3, 전원 릴레이 D12 → D4, (안 쓰는) IR 도착 센서 D2 → D9.
- *   TB6600 PUL+ → D5,  DIR+ → D2,  ENA+ → D8,  PUL-/DIR-/ENA- → GND
+ *   TB6600 PUL+ → D5,  DIR+ → D2,  PUL-/DIR- → GND,  ENA+는 연결 안 함 (2026-12-05: ENA 안 씀. 정지는 펄스를 끊어서 한다)
  *   게이트웨이 micro:bit P0 → D6 (모드 비트 0), P1 → D7 (모드 비트 1), P2 → D3 (하트비트), GND → GND
  *   리셋 버튼: D10 ↔ GND (누르면 LOW)
  *   전원 릴레이 IN → D4 (잠김이 아닐 때만 붙음)
@@ -64,6 +66,7 @@ const bool USE_IR_CURTAIN = true;     // IR 손 감지 센서(D12). 손 감지(L
 const bool USE_ESTOP_SENSE = false;   // 비상정지 보조 접점을 D11에 연결했으면 true
 const bool USE_RELAY = true;          // 전원 릴레이 (safety_rules.md 3절). 안 달았으면 출력만 나가고 영향 없음
 const bool RELAY_ACTIVE_HIGH = true;  // ★ 릴레이 모듈이 HIGH에서 붙으면 true
+const bool USE_ENA = false;           // TB6600 ENA+를 D8에 연결했으면 true. 2026-12-05 안 씀 (ENA+ 비어 있으면 드라이버는 늘 켜짐)
 const uint8_t ENA_ENABLE_LEVEL = LOW; // ★ TB6600은 보통 ENA+가 LOW(또는 미연결)일 때 동작
 const uint8_t ENA_DISABLE_LEVEL = HIGH;
 
@@ -78,6 +81,7 @@ enum Latch { L_NONE = 0, L_POWERON, L_HEARTBEAT, L_MODE, L_ESTOP, L_HOLD, L_IR }
 
 Mode mode = M_STOP;
 Latch latch = L_POWERON;          // 켜자마자 잠김 (safety_rules.md 4절)
+bool modeStopped = false;         // 일시 정지(모드 핀 00). 잠김이 아니라 01이 오면 다시 돈다
 bool paused = false;              // 검사용 멈춤 (PAUSE 또는 IR 도착). 잠김과 다름
 bool arriveLatched = false;       // 도착 센서를 지나간 병이 빠질 때까지 다시 멈추지 않음
 unsigned long arriveSinceMs = 0;
@@ -123,7 +127,7 @@ const char *latchName(Latch l) {
 }
 
 const char *runName() {
-  if (latch != L_NONE) return "STOP";
+  if (latch != L_NONE || modeStopped) return "STOP";
   return paused ? "PAUSE" : "RUN";
 }
 
@@ -144,10 +148,10 @@ void printState() {
   Serial.println("N");                 // 저속 없음 (2026-12-02). 형식은 protocol.md 4절 그대로
 }
 
-// 출력: 잠김이면 드라이버 끔(ENA) + 전원 릴레이 개방 (이중). 검사 멈춤은 토크 유지
+// 출력: 잠김이면 전원 릴레이 개방 (ENA를 쓰면 드라이버도 끔). 펄스는 updateTarget()에서 끊는다
 void applyOutputs() {
   bool powerOn = (latch == L_NONE);
-  digitalWrite(PIN_ENA, powerOn ? ENA_ENABLE_LEVEL : ENA_DISABLE_LEVEL);
+  if (USE_ENA) digitalWrite(PIN_ENA, powerOn ? ENA_ENABLE_LEVEL : ENA_DISABLE_LEVEL);
   if (USE_RELAY) digitalWrite(PIN_RELAY, (powerOn == RELAY_ACTIVE_HIGH) ? HIGH : LOW);
 }
 
@@ -184,9 +188,24 @@ bool estopPressed() {
   return digitalRead(PIN_ESTOP_SENSE) == HIGH;   // 보조 접점이 열림 = 눌림
 }
 
+// 손 감지(LOW) 또는 선 빠짐이면 true.
+// INPUT_PULLUP만 쓰면 OUT 선이 빠졌을 때 내부 풀업 때문에 HIGH(= 손 없음)로 읽혀 벨트가 돈다 (fail-safe 위반).
+// 그래서 매번 핀을 잠깐 LOW로 비운 뒤, 내부 풀업 없이 읽는다.
+//   - 모듈이 꽂혀 있음: 모듈 출력의 풀업 저항(보통 10k)이 1µs 안에 HIGH로 다시 끌어올림 → 평소처럼 판단
+//   - OUT 선 빠짐 / 모듈 VCC 빠짐: 핀이 떠 있어 LOW로 남음 → 손 감지와 같게 정지 (EVT,STOP,IR)
+// 한계: 모듈 GND만 빠지면 출력이 VCC 쪽으로 떠 HIGH로 읽힐 수 있다 → 배선 점검 항목에 둔다.
+const uint8_t IR_PROBE_US = 10;   // 비운 뒤 읽기까지 기다리는 시간 (풀업 10k 기준 충분히 김)
+
 bool curtainBlocked() {
   if (!USE_IR_CURTAIN) return false;
-  return digitalRead(PIN_IR_CURTAIN) == LOW;
+  pinMode(PIN_IR_CURTAIN, OUTPUT);
+  digitalWrite(PIN_IR_CURTAIN, LOW);      // 핀에 남은 전하를 비움
+  delayMicroseconds(2);
+  pinMode(PIN_IR_CURTAIN, INPUT);         // 내부 풀업 없이
+  delayMicroseconds(IR_PROBE_US);
+  bool low = digitalRead(PIN_IR_CURTAIN) == LOW;
+  pinMode(PIN_IR_CURTAIN, INPUT_PULLUP);
+  return low;
 }
 
 // 리셋 버튼이 새로 눌렸으면 true (50ms 디바운스)
@@ -294,9 +313,22 @@ void checkArrive() {
   }
 }
 
+// 일시 정지(00): 잠그지 않는 정지. 01이 돌아오면(손 3이 OK 사인 2초를 확인했을 때만 보냄) 리셋 없이 다시 돈다
+void updateModeStop() {
+  if (mode == M_STOP && !modeStopped) {
+    modeStopped = true;
+    currentSps = 0;          // 감속 없이 즉시
+    targetSps = 0;
+    if (latch == L_NONE) { Serial.print(F("EVT,STOP,")); Serial.println(latchName(L_MODE)); }
+  } else if (mode == M_NORMAL && modeStopped) {
+    modeStopped = false;
+    if (latch == L_NONE) Serial.println(F("EVT,RUN"));
+  }
+}
+
 // ---------------- 모터 ----------------
 void updateTarget() {
-  if (latch != L_NONE || paused) { targetSps = 0; currentSps = 0; return; }   // 멈춤은 감속 없이 즉시
+  if (latch != L_NONE || paused || modeStopped) { targetSps = 0; currentSps = 0; return; }   // 멈춤은 감속 없이 즉시
   switch (mode) {
     case M_NORMAL: targetSps = NORMAL_SPS; break;
     default:       targetSps = 0; currentSps = 0; break;
@@ -335,7 +367,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(PIN_PUL, OUTPUT);
   pinMode(PIN_DIR, OUTPUT);
-  pinMode(PIN_ENA, OUTPUT);
+  if (USE_ENA) pinMode(PIN_ENA, OUTPUT);
   pinMode(PIN_MODE_B0, INPUT_PULLUP);
   pinMode(PIN_MODE_B1, INPUT_PULLUP);
   pinMode(PIN_HEARTBEAT, INPUT_PULLUP);
@@ -370,7 +402,8 @@ void loop() {
   if (estopPressed()) setLatch(L_ESTOP);
   if (curtainBlocked()) setLatch(L_IR);
   if (!testMode && !hbOk) setLatch(L_HEARTBEAT);
-  if (mode != M_NORMAL) setLatch(L_MODE);         // 00·10·11 모두 정지 (10 = 안 쓰는 값)
+  if (mode == M_LOCK || mode == M_UNUSED) setLatch(L_MODE);   // 11 점검 잠금·10 안 쓰는 값 → 잠김 (리셋 버튼)
+  updateModeStop();                               // 00 일시 정지 → 멈춤만, 01이 오면 다시 돎
 
   // 3) 재가동: 리셋 버튼으로만
   if (resetPressedEdge()) tryClearLatch();

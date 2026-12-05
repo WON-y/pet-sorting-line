@@ -1,8 +1,9 @@
 """시험용 가상 벨트. 실제 우노(safety/belt_controller) 펌웨어의 시리얼 동작을 흉내 낸다.
 
 센서·컨베이어 없이 대시보드에서 전체 흐름을 시험하기 위한 것이다. 실제 우노와 같은 규칙을 따른다.
-- 켜면 잠김(STOP, POWERON). 모드가 1·2일 때 리셋 버튼(press_reset)을 눌러야만 RUN
-- 모드 2(일시 정지)·3(점검 잠금)이 되면 즉시 잠김
+- 켜면 잠김(STOP, POWERON). 모드가 1일 때 리셋 버튼(press_reset)을 눌러야만 RUN
+- 모드 3(점검 잠금)이 되면 즉시 잠김 (리셋 버튼 필요)
+- 모드 2(일시 정지)는 즉시 멈추지만 잠그지 않음. 모드 1이 오면 리셋 없이 다시 RUN (2026-12-05)
 - PAUSE → 검사 멈춤, GO → 다시 RUN, HOLD → 잠김
 - 1초마다 STATE 줄
 
@@ -22,6 +23,7 @@ class SimBelt:
         self.mode = mode                 # 손 3 카드·수신호 흉내 (1 자동, 2 일시 정지, 3 점검 잠금)
         self.latch: str | None = "POWERON"
         self.paused = False
+        self.mode_stopped = mode in p.UNO_PAUSE_MODES   # 일시 정지(00). 잠김과 다름
         self.position = 0.0              # 벨트가 움직인 거리 (모의 화면용, 임의 단위)
         self.state_period_ms = state_period_ms
         self._last_state = -10**9
@@ -32,7 +34,7 @@ class SimBelt:
     # ---- 상태 ----
     @property
     def run(self) -> str:
-        if self.latch:
+        if self.latch or self.mode_stopped:
             return "STOP"
         return "PAUSE" if self.paused else "RUN"
 
@@ -57,7 +59,17 @@ class SimBelt:
         if mode not in p.UNO_PIN_MODES:
             raise ValueError("모드는 1~3")
         self.mode = mode
-        if mode not in p.UNO_RUN_MODES:
+        if mode in p.UNO_PAUSE_MODES:
+            if not self.mode_stopped:
+                self.mode_stopped = True
+                if not self.latch:
+                    self._out.append("EVT,STOP,MODE")
+        elif mode in p.UNO_RUN_MODES:
+            if self.mode_stopped:
+                self.mode_stopped = False
+                if not self.latch:
+                    self._out.append("EVT,RUN")
+        else:
             self._stop("MODE")
 
     def press_reset(self) -> str:
