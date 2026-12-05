@@ -155,16 +155,26 @@ def test_lockout_then_face_then_ok_restarts_belt():
     assert gw.sent == []                         # 손바닥은 손 3이 이미 3이라 L3을 보내지 않음
 
 
-def test_ir_detect_while_idle_locks_hands():
-    link, ser, _ = make()                        # 벨트가 멈춰 있어도 사람 감지 → 손 3을 점검 잠금으로
+def test_ir_detect_while_idle_does_not_lock_hands():
+    # 2026-12-05: 벨트가 멈춰 있을 때 손을 넣는 것(병 빼기 등)은 점검 잠금으로 바꾸지 않는다
+    link, ser, _ = make()
     gw = FakeLink()
     follow = ModeFollower(gw, link)
     ser.feed("사람 감지됨")
     link.read_lines()
     follow.read_lines()
-    assert gw.sent == ["L3"]
+    assert gw.sent == []
+    assert link.ir is True
+
+
+def test_ir_stop_while_running_locks_hands_once():
+    link, ser, gw, follow = running_follower()
+    ser.feed("사람 감지됨")
+    ser.feed("비상정지")
+    link.read_lines()
     follow.read_lines()
-    assert gw.sent == ["L3"]                     # 한 번 감지에 한 번만
+    follow.read_lines()
+    assert gw.sent == ["L3"]                     # 한 번 멈춤에 한 번만
 
 
 def test_ir_stop_then_face_then_ok_restarts_belt():
@@ -188,19 +198,19 @@ def test_ir_stop_then_face_then_ok_restarts_belt():
     assert events(link.read_lines()) == ["EVT,RUN"]
 
 
-def test_pause_then_ir_detect_then_face_then_ok_restarts_belt():
+def test_pause_then_ir_detect_stays_pause_and_ok_restarts():
     link, ser, gw, follow = running_follower()
     gw.inject("MODE,2")
     follow.read_lines()
     ser.feed("정지")
     link.read_lines()
-    ser.feed("사람 감지됨")                      # 일시 정지 중 손을 넣음 (벨트는 이미 멈춤)
+    ser.feed("사람 감지됨")                      # 일시 정지 중 손을 넣음 (벨트는 이미 멈춤) → 잠그지 않음
     link.read_lines()
     follow.read_lines()
-    assert gw.sent == ["L3"]
-    gw.inject("MODE,3")
-    gw.inject("MODE,2")
-    gw.inject("MODE,1")
+    assert gw.sent == []
+    ser.feed("감지 해제")
+    link.read_lines()
+    gw.inject("MODE,1")                          # 따봉 한 번으로 다시 출발
     follow.read_lines()
     assert ser.sent == "rsr"
 

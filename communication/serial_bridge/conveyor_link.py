@@ -44,7 +44,8 @@ class ConveyorIrLink:
         self.latch: str | None = "POWERON"
         self.ir = False                    # 적외선 센서가 지금 사람을 보는 중
         # ModeFollower가 가져가는 적외선 사건 (2026-12-05)
-        self.ir_lock_pending = False       # 사람 감지됨 → 손 3을 점검 잠금(3)으로 (게이트웨이 L3)
+        self.ir_lock_pending = False       # 돌던 벨트를 적외선이 멈춤 → 손 3을 점검 잠금(3)으로 (게이트웨이 L3)
+                                           # 멈춰 있을 때의 사람 감지는 잠그지 않는다 (병 빼기 등, 2026-12-05)
         self.ir_halted = False             # 적외선이 돌던 벨트를 멈춤 → 얼굴·따봉으로 다시 출발할 수 있음
         self._stop_why: str | None = None  # 우리가 s를 보낸 이유 (HOLD, PAUSE, MODE, HB, ULTRASONIC)
         # 손 3 모드 (ModeFollower가 채움, 2026-12-05). 게이트웨이가 붙어 있으면 손 3이 모드 1일 때만 출발한다.
@@ -117,7 +118,6 @@ class ConveyorIrLink:
                 self._out.append(f"EVT,STOP,{self.latch}")
         elif text == "사람 감지됨":
             self.ir = True
-            self.ir_lock_pending = True
             log.warning("우노 적외선 센서: 사람 감지")
         elif text == "감지 해제":
             self.ir = False
@@ -149,8 +149,9 @@ class ModeFollower:
     팀 펌웨어는 게이트웨이 모드 핀·하트비트로 스스로 멈추지만, 간단 펌웨어는 핀을 읽지 않기 때문이다.
     모드 2·3, 신호 끊김(LINK,LOST), 정지 거리(DNG,2)에서 멈춘다.
 
-    적외선 → 손 모드 (2026-12-05): 우노 적외선이 사람을 감지하면 게이트웨이에 L3을 보내 손 3을 점검 잠금(3)으로
-    바꾼다 (라디오 lock). 벨트는 우노가 이미 멈췄고, 손 모드를 벨트와 맞추는 용도다 (정지 수단 아님).
+    적외선 → 손 모드 (2026-12-05): 벨트가 도는 중 우노 적외선이 사람을 감지해 멈추면("비상정지") 게이트웨이에
+    L3을 보내 손 3을 점검 잠금(3)으로 바꾼다 (라디오 lock). 벨트가 멈춰 있을 때의 감지는 잠그지 않는다.
+    벨트는 우노가 이미 멈췄고, 손 모드를 벨트와 맞추는 용도다 (정지 수단 아님).
 
     다시 출발 (2026-12-05 팀 요청): 벨트가 돌던 중 모드 2(주먹)·모드 3(손바닥)·적외선으로 멈췄으면, 그 뒤 손 3이
     모드 1(따봉)이 될 때 r. 손 3은 모드 3에서 바로 1로 가지 않으므로 비상은 관리자 얼굴(→ 2) → 따봉(→ 1) 순서가 된다.
